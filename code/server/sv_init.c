@@ -662,6 +662,11 @@ void SV_Init (void)
 	sv_maxPing = Cvar_Get ("sv_maxPing", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
 	sv_floodProtect = Cvar_Get ("sv_floodProtect", "1", CVAR_ARCHIVE | CVAR_SERVERINFO );
 
+#ifdef HW_DOL
+	// Advertise that this server permits client aim assist.
+	Cvar_Get ("sv_allowAssist", "1", CVAR_ARCHIVE | CVAR_SERVERINFO );
+#endif
+
 	// systeminfo
 	Cvar_Get ("sv_cheats", "1", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
