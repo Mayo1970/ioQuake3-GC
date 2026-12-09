@@ -225,6 +225,7 @@ static qboolean GC_NetStart(void)
 	inet_aton(gateway, &gc_gateway);
 	GC_DnsSetServer(&gc_gateway);
 	gc_net_ready = qtrue;
+	Com_Printf("NET: adapter %s\n", gc_net_adapter == 1 ? "BBA" : "ENC28J60");
 	Com_Printf("NET: %s netmask %s gateway %s\n", ip, netmask, gateway);
 	return qtrue;
 }

@@ -25,6 +25,8 @@ extern unsigned char *memp_memory;
 extern unsigned char *netthread_stack;
 extern BbaBuffer *bba_buffers;
 extern unsigned char *bba_thread_stack;
+/* 0 = none, 1 = BBA, 2 = ENC28J60. */
+extern int gc_net_adapter;
 
 int GC_LwipAlloc(void);
 void GC_LwipFree(void);
