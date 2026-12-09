@@ -279,7 +279,10 @@ hardware before it ships.
   pad input and audio reference.
 - [Quake3e](https://github.com/ec-/Quake3e): zone allocator.
 - [q3ce](https://code.google.com/archive/p/q3ce/): small-memory ideas.
-- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat.
+- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat; the
+  libogc lwIP network stack and Broadband Adapter driver.
+- [libogc2](https://github.com/extremscorner/libogc2) (Extrems' Corner.org):
+  ENC28J60 network adapter driver.
 - [Dolphin](https://dolphin-emu.org/): emulator for smoke tests.
 
 ## License
