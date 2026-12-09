@@ -42,6 +42,7 @@ extern int Key_GetCatcher( void );
 #define GC_STICK_MAX			100
 #define GC_CSTICK_DEADZONE		50
 #define GC_CSTICK_MAX			85
+#define GC_AXIS_SCALE			258
 #define GC_TRIGGER_THRESHOLD	100
 #define GC_MENU_CURSOR_SPEED	6.0f
 #define GC_UNPLUG_SCANS			10
@@ -127,23 +128,20 @@ static u32 GC_ReadMask( int chan )
 	return mask;
 }
 
-static short GC_FilterAxis( s8 raw, int deadzone, int max )
+static short GC_FilterAxis( s8 raw, int deadzone )
 {
-	int v = raw;
-	int sign = 1;
+	int v = (int)raw;
 
-	if ( v < 0 ) {
-		sign = -1;
-		v = -v;
-	}
-	if ( v < deadzone ) {
+	if ( v > -deadzone && v < deadzone ) {
 		return 0;
 	}
-	if ( v > max ) {
-		v = max;
+	if ( v > 127 ) {
+		v = 127;
 	}
-	/* Rescale past the dead zone so the axis does not jump at the edge. */
-	return (short)( sign * ( ( v - deadzone ) * 32767 / ( max - deadzone ) ) );
+	if ( v < -127 ) {
+		v = -127;
+	}
+	return (short)( v * GC_AXIS_SCALE );
 }
 
 static void GC_SetAxis( int axis, short value )
@@ -198,6 +196,36 @@ static void GC_InjectCursorStick( s8 x, s8 y, int max, int deadzone,
 	}
 }
 
+static qboolean s_aim_combo_held;
+
+static qboolean GC_AimAssistCombo( qboolean left, qboolean right )
+{
+	static int last_mode = 1;
+	int mode;
+
+	if ( s_aim_combo_held ) {
+		if ( !left && !right ) {
+			s_aim_combo_held = qfalse;
+		}
+		return s_aim_combo_held;
+	}
+	if ( !left || !right ) {
+		return qfalse;
+	}
+
+	mode = (int)Cvar_VariableValue( "cl_aimAssist" );
+	if ( mode > 0 ) {
+		last_mode = mode;
+		Cvar_Set( "cl_aimAssist", "0" );
+		Com_Printf( "DISABLED AIM ASSIST\n" );
+	} else {
+		Cvar_Set( "cl_aimAssist", va( "%d", last_mode ) );
+		Com_Printf( "ENABLED AIM ASSIST\n" );
+	}
+	s_aim_combo_held = qtrue;
+	return qtrue;
+}
+
 static void GC_GameFrame( int chan, u32 eff )
 {
 	qboolean z = ( eff & PAD_TRIGGER_Z ) ? qtrue : qfalse;
@@ -248,8 +276,16 @@ static void GC_GameFrame( int chan, u32 eff )
 	start_key = ( start_bind && start_bind[0] ) ? K_JOY6 : K_ESCAPE;
 	InjectKey( start_key, ( start && !s_latch_start ) ? qtrue : qfalse );
 
-	InjectKey( K_JOY7, ( eff & ( PAD_TRIGGER_L | GC_SYNTH_LTRIG ) ) ? qtrue : qfalse );
-	InjectKey( K_JOY8, ( eff & ( PAD_TRIGGER_R | GC_SYNTH_RTRIG ) ) ? qtrue : qfalse );
+	{
+		qboolean left = ( eff & ( PAD_TRIGGER_L | GC_SYNTH_LTRIG ) ) ? qtrue : qfalse;
+		qboolean right = ( eff & ( PAD_TRIGGER_R | GC_SYNTH_RTRIG ) ) ? qtrue : qfalse;
+
+		if ( GC_AimAssistCombo( left, right ) ) {
+			left = right = qfalse;
+		}
+		InjectKey( K_JOY7, left );
+		InjectKey( K_JOY8, right );
+	}
 
 	InjectKey( K_UPARROW, ( eff & PAD_BUTTON_UP ) ? qtrue : qfalse );
 	InjectKey( K_DOWNARROW, ( eff & PAD_BUTTON_DOWN ) ? qtrue : qfalse );
@@ -257,13 +293,13 @@ static void GC_GameFrame( int chan, u32 eff )
 	InjectKey( K_RIGHTARROW, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
 
 	GC_SetAxis( GC_AXIS_SIDE,
-		GC_FilterAxis( PAD_StickX( chan ), GC_STICK_DEADZONE, GC_STICK_MAX ) );
+		GC_FilterAxis( PAD_StickX( chan ), GC_STICK_DEADZONE ) );
 	GC_SetAxis( GC_AXIS_FORWARD,
-		(short)-GC_FilterAxis( PAD_StickY( chan ), GC_STICK_DEADZONE, GC_STICK_MAX ) );
+		(short)-GC_FilterAxis( PAD_StickY( chan ), GC_STICK_DEADZONE ) );
 	GC_SetAxis( GC_AXIS_YAW,
-		GC_FilterAxis( PAD_SubStickX( chan ), GC_CSTICK_DEADZONE, GC_CSTICK_MAX ) );
+		GC_FilterAxis( PAD_SubStickX( chan ), GC_CSTICK_DEADZONE ) );
 	GC_SetAxis( GC_AXIS_PITCH,
-		(short)-GC_FilterAxis( PAD_SubStickY( chan ), GC_CSTICK_DEADZONE, GC_CSTICK_MAX ) );
+		(short)-GC_FilterAxis( PAD_SubStickY( chan ), GC_CSTICK_DEADZONE ) );
 
 	s_prev_a = a;
 	s_prev_y = y;
@@ -433,6 +469,9 @@ void IN_Init( void )
 			Key_SetBinding( default_binds[i].key, default_binds[i].cmd );
 		}
 	}
+
+	Cvar_Set( "j_pitch", "0.002" );
+	Cvar_Set( "j_yaw", "-0.002" );
 
 	Com_Printf( "GC pad: input ready\n" );
 }
