@@ -28,7 +28,7 @@ console with 24 MB of main memory.
 | Config save, quit, Reset button | Works on hardware |
 | Music | Not done |
 | Rumble | Not done |
-| Network (Broadband Adapter, ENC28J60 on SP1) | ENC28J60 works on hardware; Broadband Adapter works in Dolphin |
+| Network (Broadband Adapter, ENC28J60 on SP1) | Works on hardware |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
 
@@ -273,17 +273,21 @@ hardware before it ships.
 
 ## Credits
 
-- [ioQuake3](https://github.com/ioquake/ioq3): the upstream engine.
+- [ioQuake3](https://github.com/ioquake/ioq3): the upstream engine; the
+  legacy `getservers` query form that makes the Internet1 master list work.
 - [old-mac-quake3](https://github.com/matthewdeaves/old-mac-quake3)
   (Matthew Deaves): the PowerPC ioquake3 baseline.
 - [ioQuake3-wii](https://github.com/Mayo1970/ioQuake3-wii): GX backend,
-  pad input and audio reference.
+  pad input, audio, socket shim and aim assist reference.
 - [Quake3e](https://github.com/ec-/Quake3e): zone allocator.
 - [q3ce](https://code.google.com/archive/p/q3ce/): small-memory ideas.
-- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat; the
-  libogc lwIP network stack and Broadband Adapter driver.
+- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat. The
+  libogc lwIP network stack and Broadband Adapter driver are vendored with
+  smaller memory pools, allocated only when an adapter is found.
 - [libogc2](https://github.com/extremscorner/libogc2) (Extrems' Corner.org):
-  ENC28J60 network adapter driver.
+  ENC28J60 network adapter driver, ported to the libogc 3.2.1 API.
+- [Swiss](https://github.com/emukidid/swiss-gc): the EXI device IDs used
+  to tell the Broadband Adapter from an ENC28J60 adapter.
 - [Dolphin](https://dolphin-emu.org/): emulator for smoke tests.
 
 ## License
