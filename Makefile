@@ -79,7 +79,7 @@ LWIP_OBJ	:=	$(addprefix code/lwip/src/,gc_lwip_mem.o network.o netio.o \
 			core/raw.o core/memp.o core/netif.o core/pbuf.o core/stats.o \
 			core/sys.o core/tcp.o core/tcp_in.o core/tcp_out.o core/udp.o \
 			core/ipv4/icmp.o core/ipv4/ip.o core/ipv4/ip_frag.o \
-			core/ipv4/ip_addr.o netif/etharp.o netif/loopif.o)
+			core/ipv4/ip_addr.o netif/etharp.o netif/loopif.o netif/enc28j60if.o)
 
 MODULE_DIR	:=	modules
 MODULE_OBJS	:=	$(addprefix $(MODULE_DIR)/,$(addsuffix .o,qagame cgame ui))

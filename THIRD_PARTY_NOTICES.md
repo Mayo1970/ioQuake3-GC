@@ -25,6 +25,7 @@ baseline path `ui/menudef.h`.
 | MD5 (Colin Plumb) | `code/qcommon/md5.c` | Public domain | Yes |
 | Intel/DVI ADPCM coder (Stichting Mathematisch Centrum) | `code/client/snd_adpcm.c` | CWI permissive notice | Yes |
 | libogc 3.2.1 (Michael Wiedenbauer, Dave Murphy) | toolchain image | zlib-style licence | Yes (`libogc.a`, `libasnd.a`) |
+| libogc2 ENC28J60 driver (Extrems' Corner.org) | `code/lwip/src/netif/enc28j60if.c`, `code/lwip/include/netif/enc28j60if.h` | zlib License | Yes |
 | libogc lwIP (Swedish Institute of Computer Science and others) | `code/lwip/` (vendored) | lwIP BSD licence + libogc zlib-style licence | Yes |
 | libfat-ogc 2.1.0 (devkitPro) | toolchain image | as stated in its headers | Yes (`libfat.a`) |
 | GCC runtime (libgcc) | toolchain image | GPL-3.0 with the GCC Runtime Library Exception | Yes |
@@ -123,6 +124,39 @@ libogc 3.2.1 comes from the `devkitpro/devkitppc` Docker image. The licence text
 Copyright (C) 2004
 Michael Wiedenbauer (shagkur)
 Dave Murphy (WinterMute)
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any
+damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any
+purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you
+   must not claim that you wrote the original software. If you use
+   this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and
+   must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source
+   distribution.
+```
+
+## libogc2 ENC28J60 driver
+
+The ENC28J60 lwIP driver comes from https://github.com/extremscorner/libogc2, commit
+`33a7af6d15befb525df638c4ef339ef630d07a0c`. The vendored files are
+`code/lwip/src/netif/enc28j60if.c` and `code/lwip/include/netif/enc28j60if.h`.
+Altered for ioQuake3-GC (libogc 3.2.1 API, SP1 only).
+
+The source files keep this zlib licence notice:
+
+```
+Copyright (C) 2023 - 2025
+  Extrems' Corner.org
 
 This software is provided 'as-is', without any express or implied
 warranty.  In no event will the authors be held liable for any

@@ -3,6 +3,9 @@
 #include <unistd.h>
 #include <ogcsys.h>
 #include <lwp.h>
+#ifdef HW_DOL
+#include <ogc/exi.h>
+#endif
 #include <video.h>
 #include <message.h>
 #include <mutex.h>
@@ -29,6 +32,9 @@
 #include <netif/etharp.h>
 #include <netif/loopif.h>
 #include <netif/gcif/gcif.h>
+#ifdef HW_DOL
+#include <netif/enc28j60if.h>
+#endif
 
 #include <sys/iosupport.h>
 
@@ -77,6 +83,9 @@ static KTickTask dhcp_finetimer_cntrl;
 
 static struct netif g_hNetIF;
 static struct netif g_hLoopIF;
+#ifdef HW_DOL
+int gc_net_adapter = 0;
+#endif
 static struct netsocket sockets[NUM_SOCKETS];
 static struct netselect_cb *selectcb_list = NULL;
 
@@ -1265,7 +1274,15 @@ static err_t net_input(struct pbuf *p,struct netif *inp)
 	msg->type = NETMSG_INPUT;
 	msg->msg.inp.p = p;
 	msg->msg.inp.net = inp;
+#ifdef HW_DOL
+	if (MQ_Send(netthread_mbox,(mqmsg_t)msg,MQ_MSG_NOBLOCK)!=TRUE) {
+		memp_free(MEMP_TCPIP_MSG,msg);
+		pbuf_free(p);
+		return ERR_MEM;
+	}
+#else
 	MQ_Send(netthread_mbox,(mqmsg_t)msg,MQ_MSG_BLOCK);
+#endif
 	return ERR_OK;
 }
 
@@ -1329,6 +1346,7 @@ static void* net_thread(void *arg)
 				break;
 			case NETMSG_INPUT:
 			    LWIP_DEBUGF(TCPIP_DEBUG, ("net_thread: IP packet %p\n", (void *)msg));
+				/* bba_process dispatches generic Ethernet IP and ARP frames for either netif. */
 				bba_process(msg->msg.inp.p,msg->msg.inp.net);
 				break;
 			case NETMSG_CALLBACK:
@@ -1451,8 +1469,25 @@ s32 if_configex(struct in_addr *local_ip,struct in_addr *netmask,struct in_addr 
 	struct ip_addr loc_ip, mask, gw;
 	struct netif *pnet;
 	dev_s hbba = NULL;
+#ifdef HW_DOL
+	u32 adapter_id;
+	int adapter = 0;
+#endif
 
 	if(g_netinitiated >= 4) return 0;
+
+#ifdef HW_DOL
+	if (g_netinitiated < 3) {
+		if (!EXI_GetID(EXI_CHANNEL_0, EXI_DEVICE_2, &adapter_id))
+			return -1;
+		if (adapter_id == 0x04020200)
+			adapter = 1;
+		else if (adapter_id == 0xFA050000)
+			adapter = 2;
+		else
+			return -1;
+	}
+#endif
 
 //	AddDevice(&dotab_stdnet);
 #ifdef STATS
@@ -1488,9 +1523,21 @@ s32 if_configex(struct in_addr *local_ip,struct in_addr *netmask,struct in_addr 
 				mask.addr = netmask->s_addr;
 				gw.addr = gateway->s_addr;
 		}
+#ifdef HW_DOL
+		if (adapter == 1) {
+			hbba = bba_create(&g_hNetIF);
+			pnet = netif_add(&g_hNetIF,&loc_ip, &mask, &gw, hbba, bba_init, net_input);
+		} else {
+			pnet = netif_add(&g_hNetIF,&loc_ip, &mask, &gw, NULL, enc28j60if_init, net_input);
+		}
+#else
 		hbba = bba_create(&g_hNetIF);
 		pnet = netif_add(&g_hNetIF,&loc_ip, &mask, &gw, hbba, bba_init, net_input);
+#endif
 		if(pnet) {
+#ifdef HW_DOL
+			gc_net_adapter = adapter;
+#endif
 			netif_set_up(pnet);
 			netif_set_default(pnet);
 	#if (LWIP_DHCP)
