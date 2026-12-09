@@ -28,7 +28,7 @@ console with 24 MB of main memory.
 | Config save, quit, Reset button | Works on hardware |
 | Music | Not done |
 | Rumble | Not done |
-| Network (Broadband Adapter) | Not done; loopback only |
+| Network (Broadband Adapter, ENC28J60 on SP1) | Works on hardware |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
 
@@ -243,8 +243,9 @@ map load.
 - **Cinematics** larger than 512x256 do not play.
 - **No music.** Only sound effects play.
 - **Sound paging.** The 16-slot decode cache can thrash with many voices.
-- **No network.** The Broadband Adapter is not supported. Only local
-  play with bots works.
+- **Network adapters.** Only adapters in serial port 1 work: the Broadband
+  Adapter and ENC28J60 adapters. Adapters in a memory card slot and other
+  chips (W5500, W6100) are not supported. IPv4 only.
 - **No rumble.**
 - **No on-screen keyboard.** You cannot type a name or a chat message.
 - **One controller.** Only the first connected pad works.
@@ -272,14 +273,21 @@ hardware before it ships.
 
 ## Credits
 
-- [ioQuake3](https://github.com/ioquake/ioq3): the upstream engine.
+- [ioQuake3](https://github.com/ioquake/ioq3): the upstream engine; the
+  legacy `getservers` query form that makes the Internet1 master list work.
 - [old-mac-quake3](https://github.com/matthewdeaves/old-mac-quake3)
   (Matthew Deaves): the PowerPC ioquake3 baseline.
 - [ioQuake3-wii](https://github.com/Mayo1970/ioQuake3-wii): GX backend,
-  pad input and audio reference.
+  pad input, audio, socket shim and aim assist reference.
 - [Quake3e](https://github.com/ec-/Quake3e): zone allocator.
 - [q3ce](https://code.google.com/archive/p/q3ce/): small-memory ideas.
-- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat.
+- [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat. The
+  libogc lwIP network stack and Broadband Adapter driver are vendored with
+  smaller memory pools, allocated only when an adapter is found.
+- [libogc2](https://github.com/extremscorner/libogc2) (Extrems' Corner.org):
+  ENC28J60 network adapter driver, ported to the libogc 3.2.1 API.
+- [Swiss](https://github.com/emukidid/swiss-gc): the EXI device IDs used
+  to tell the Broadband Adapter from an ENC28J60 adapter.
 - [Dolphin](https://dolphin-emu.org/): emulator for smoke tests.
 
 ## License
