@@ -28,7 +28,7 @@ console with 24 MB of main memory.
 | Config save, quit, Reset button | Works on hardware |
 | Music | Not done |
 | Rumble | Not done |
-| Network (Broadband Adapter) | Not done; loopback only |
+| Network (Broadband Adapter, ENC28J60 on SP1) | ENC28J60 works on hardware; Broadband Adapter works in Dolphin |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
 
@@ -243,8 +243,9 @@ map load.
 - **Cinematics** larger than 512x256 do not play.
 - **No music.** Only sound effects play.
 - **Sound paging.** The 16-slot decode cache can thrash with many voices.
-- **No network.** The Broadband Adapter is not supported. Only local
-  play with bots works.
+- **Network adapters.** Only adapters in serial port 1 work: the Broadband
+  Adapter and ENC28J60 adapters. Adapters in a memory card slot and other
+  chips (W5500, W6100) are not supported. IPv4 only.
 - **No rumble.**
 - **No on-screen keyboard.** You cannot type a name or a chat message.
 - **One controller.** Only the first connected pad works.
