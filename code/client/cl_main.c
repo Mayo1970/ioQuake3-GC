@@ -4096,6 +4096,10 @@ void CL_LocalServers_f( void ) {
 	}
 }
 
+#ifdef HW_DOL
+#define LEGACY_MASTER_GAMENAME "Quake3Arena"
+#endif
+
 /*
 ==================
 CL_GlobalServers_f
@@ -4156,8 +4160,19 @@ void CL_GlobalServers_f( void ) {
 		}
 	}
 	else
+	{
+#ifdef HW_DOL
+		// The legacy IPv4 master rejects requests that include the game name.
+		if (to.type == NA_IP && Q_stricmp(com_gamename->string, LEGACY_MASTER_GAMENAME) == 0)
+			Com_sprintf(command, sizeof(command), "getservers %s", Cmd_Argv(2));
+		else
+			Com_sprintf(command, sizeof(command), "getservers %s %s",
+				com_gamename->string, Cmd_Argv(2));
+#else
 		Com_sprintf(command, sizeof(command), "getservers %s %s",
 			com_gamename->string, Cmd_Argv(2));
+#endif
+	}
 
 	for (i=3; i < count; i++)
 	{
