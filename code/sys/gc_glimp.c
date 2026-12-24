@@ -166,6 +166,10 @@ void GLimp_Shutdown(void)
 {
     GC_GX_Shutdown();
     QGL_Shutdown();
+
+    /* InitOpenGL calls GLimp_Init only when vidWidth is 0. */
+    Com_Memset(&glConfig, 0, sizeof(glConfig));
+    Com_Memset(&glState, 0, sizeof(glState));
 }
 
 void GLimp_EndFrame(void)
