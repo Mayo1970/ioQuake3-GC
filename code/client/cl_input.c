@@ -604,12 +604,14 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 	float pitch   = j_pitch->value   * cl.joystickAxis[j_pitch_axis->integer];
 	float up      = j_up->value      * cl.joystickAxis[j_up_axis->integer];
 
+#ifndef GC_CLASSIC	/* the Classic menus put the stick speed in j_yaw and j_pitch */
 	{
 		float s = cl_sensitivity->value;
 		float inv = (m_pitch->value >= 0.0f) ? 1.0f : -1.0f;
 		yaw   *= s;
 		pitch *= s * inv;
 	}
+#endif
 
 	if ( !(in_speed.active ^ cl_run->integer) ) {
 		cmd->buttons |= BUTTON_WALKING;

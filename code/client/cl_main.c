@@ -3505,8 +3505,13 @@ void CL_Init( void ) {
 
 	j_pitch =        Cvar_Get ("j_pitch",        "0.022", CVAR_ARCHIVE);
 	j_yaw =          Cvar_Get ("j_yaw",          "-0.022", CVAR_ARCHIVE);
+#ifdef GC_CLASSIC
+	j_forward =      Cvar_Get ("j_forward",      "-0.0039", CVAR_ARCHIVE);
+	j_side =         Cvar_Get ("j_side",         "0.0039", CVAR_ARCHIVE);
+#else
 	j_forward =      Cvar_Get ("j_forward",      "-0.25", CVAR_ARCHIVE);
 	j_side =         Cvar_Get ("j_side",         "0.25", CVAR_ARCHIVE);
+#endif
 	j_up =           Cvar_Get ("j_up",           "1", CVAR_ARCHIVE);
 
 	j_pitch_axis =   Cvar_Get ("j_pitch_axis",   "3", CVAR_ARCHIVE);

@@ -3132,6 +3132,7 @@ void Com_Init( char *commandLine ) {
 	// add + commands from command line
 	if ( !Com_AddStartupCommands() ) {
 		// if the user didn't give any commands, run default action
+#ifndef GC_CLASSIC	/* the Dreamcast movies are .sfd, which has no decoder here yet */
 		if ( !com_dedicated->integer ) {
 			Cbuf_AddText ("cinematic idlogo.RoQ\n");
 			if( !com_introPlayed->integer ) {
@@ -3139,6 +3140,7 @@ void Com_Init( char *commandLine ) {
 				Cvar_Set( "nextmap", "cinematic intro.RoQ" );
 			}
 		}
+#endif
 	}
 
 	// start in full screen ui mode

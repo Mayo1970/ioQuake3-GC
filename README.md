@@ -31,6 +31,8 @@ console with 24 MB of main memory.
 | Network (Broadband Adapter, ENC28J60 on SP1) | Works on hardware |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
+| Classic build (Dreamcast version): menus | Works in Dolphin, not tested on hardware |
+| Classic build: maps, network, music, movies, split screen | Not done |
 
 ## Building
 
@@ -50,6 +52,9 @@ toolchain on the host.
    bash tools/docker-make.sh                        # Git Bash
    powershell -File tools/docker-make.ps1           # PowerShell
    ```
+
+For the Classic build (the Dreamcast version of Quake III Arena), add
+`FLAVOR=classic`. The output is `build_classic/ioquake3_gc_classic.dol`.
 
 The output is `build/ioquake3_gc.dol`. The wrapper passes its arguments to
 `make`.
