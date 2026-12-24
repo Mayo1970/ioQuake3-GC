@@ -1661,6 +1661,13 @@ void R_LoadJPG( const char *name, byte **pic, int *width, int *height );
 void R_LoadPCX( const char *name, byte **pic, int *width, int *height );
 void R_LoadPNG( const char *name, byte **pic, int *width, int *height );
 void R_LoadTGA( const char *name, byte **pic, int *width, int *height );
+#ifdef GC_CLASSIC
+void R_LoadPVR( const char *name, byte **pic, int *width, int *height );
+byte *R_PVRBand( int y );
+extern qboolean r_gcPvrAllowDirect;
+extern void *r_gcPvrFile;
+extern qboolean r_gcPvrAlpha;
+#endif
 
 #ifdef HW_DOL
 int R_GCImageShift( int width, int height );

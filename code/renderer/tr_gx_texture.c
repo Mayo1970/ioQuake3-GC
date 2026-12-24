@@ -24,6 +24,38 @@ static qboolean  s_gx_hintValid;
 /* A slot that shows another slot's texture and owns no buffer. */
 static qboolean  s_gx_texborrowed[GX_MAX_TEXOBJS];
 
+#ifdef GC_CLASSIC
+/* Hunk left free for the model and picture files that a menu still reads. */
+#define GX_MENU_HUNK_SPARE (1024 * 1024)
+
+/* The slot's buffer is hunk memory: the hunk clear after R_Shutdown releases it. */
+static byte      s_gx_texhunk[GX_MAX_TEXOBJS];
+
+/* The hunk is almost empty until a map loads, so the menu pictures live there. */
+static void *gx_menu_hunk_alloc(int size)
+{
+    if (Hunk_MemoryRemaining() < size + GX_MENU_HUNK_SPARE)
+        return NULL;
+    /* HUNK_DEBUG puts a header before the block, so align here. */
+    return (void *)(((intptr_t)ri.Hunk_Alloc(size + 31, h_low) + 31) & ~31);
+}
+#endif
+
+static void gx_texbuf_free(int texnum)
+{
+#ifdef GC_CLASSIC
+    if (s_gx_texhunk[texnum]) {
+        s_gx_texhunk[texnum] = qfalse;
+        return;
+    }
+#endif
+#if defined(HW_DOL) && defined(GC_DEBUG)
+    if (!GC_TexPoolOwns(s_gx_texbufs[texnum]))
+        GC_HeapUntag(s_gx_texbufs[texnum]);
+#endif
+    GC_TexPoolFree(s_gx_texbufs[texnum]);
+}
+
 #ifdef GC_DEBUG
 static int s_gx_texsize[GX_MAX_TEXOBJS];     /* bytes of the slot's buffer, 0 if none */
 static int s_gx_texcmpr[GX_MAX_TEXOBJS];     /* bytes the slot would take if the CMPR rule applied */
@@ -464,11 +496,7 @@ void GXBE_DeleteTexnum(int texnum)
         return;
 
     if (s_gx_texbufs[texnum]) {
-#if defined(HW_DOL) && defined(GC_DEBUG)
-        if (!GC_TexPoolOwns(s_gx_texbufs[texnum]))
-            GC_HeapUntag(s_gx_texbufs[texnum]);
-#endif
-        GC_TexPoolFree(s_gx_texbufs[texnum]);
+        gx_texbuf_free(texnum);
         s_gx_texbufs[texnum] = NULL;
 #ifdef GC_DEBUG
         gx_texstats_remove(texnum);
@@ -493,7 +521,8 @@ void GXBE_SetUploadImage(const char *name, qboolean picmip)
 }
 
 /* GXBE_Upload32: swizzle Upload32's final scaled buffer into GX tile format.
- * When mipmap=true, data is box-reduced IN PLACE level-by-level (caller owns it). */
+ * When mipmap=true, data is box-reduced IN PLACE level-by-level (caller owns it).
+ * GC_CLASSIC: data NULL reads the open PVR file through R_PVRBand, without mipmaps. */
 
 void GXBE_Upload32(unsigned *data, int width, int height,
                    int glInternalFormat, int texnum, int wrapClampMode,
@@ -521,11 +550,7 @@ void GXBE_Upload32(unsigned *data, int width, int height,
 
     /* Free any previous buffer for this slot (e.g. re-upload) */
     if (s_gx_texbufs[texnum]) {
-#if defined(HW_DOL) && defined(GC_DEBUG)
-        if (!GC_TexPoolOwns(s_gx_texbufs[texnum]))
-            GC_HeapUntag(s_gx_texbufs[texnum]);
-#endif
-        GC_TexPoolFree(s_gx_texbufs[texnum]);
+        gx_texbuf_free(texnum);
         s_gx_texbufs[texnum] = NULL;
 #ifdef GC_DEBUG
         gx_texstats_remove(texnum);
@@ -553,9 +578,20 @@ void GXBE_Upload32(unsigned *data, int width, int height,
     }
 
     /* GX texture data must be 32-byte aligned */
+#ifdef GC_CLASSIC
+    /* No pool fallback in a menu: the unzip code needs that memory. */
+    s_gx_texhunk[texnum] = !data && r_uiFullScreen->integer;
+    if (s_gx_texhunk[texnum])
+        buf = gx_menu_hunk_alloc(size);
+    else
+#endif
     buf = GC_TexPoolAlloc(size);
     if (!buf) {
         int defSlot = tr.defaultImage ? tr.defaultImage->texnum : -1;
+
+#ifdef GC_CLASSIC
+        s_gx_texhunk[texnum] = qfalse;
+#endif
 
         if (defSlot >= 0 && defSlot != texnum && s_gx_texobj_valid[defSlot]) {
             s_gx_texobjs[texnum] = s_gx_texobjs[defSlot];
@@ -582,6 +618,9 @@ void GXBE_Upload32(unsigned *data, int width, int height,
     }
 
 #if defined(HW_DOL) && defined(GC_DEBUG)
+#ifdef GC_CLASSIC
+    if (!s_gx_texhunk[texnum])
+#endif
     if (!GC_TexPoolOwns(buf))
         GC_HeapTag(buf, size, 'T');
 #endif
@@ -606,6 +645,13 @@ void GXBE_Upload32(unsigned *data, int width, int height,
 #endif
 
     /* Level 0, then box-reduce `data` in place for each successive level */
+#ifdef GC_CLASSIC
+    if (!data) {
+        for (h = 0; h < height; h += 8)
+            gx_encode_level(buf + gx_level_size(width, h, fmt), R_PVRBand(h), width,
+                            MIN(8, height - h), fmt);
+    } else
+#endif
     gx_encode_level(buf, data, width, height, fmt);
     offset = gx_level_size(width, height, fmt);
 
