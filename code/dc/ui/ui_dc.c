@@ -1,7 +1,8 @@
 // Connects the Dreamcast menus to the ioq3 module interface: keys, cvars, music, files and the connect screen.
 #include "ui_local.h"
 
-#define MASTER_NUMBER 1
+// sv_master1, as in ioq3dc: this engine counts the masters from 0.
+#define MASTER_NUMBER 0
 #define DC_PROTOCOL 43
 #define MOUSE_STEP 60
 #define MAX_PLAYERS 4

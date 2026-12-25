@@ -36,7 +36,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 int demo_protocols[] =
+#ifdef USE_PROTOCOL_43
+{ 0 };
+#else
 { 67, 66, 0 };
+#endif
 
 #define MAX_NUM_ARGVS	50
 
@@ -3005,7 +3009,11 @@ void Com_Init( char *commandLine ) {
 	CL_InitKeyCommands();
 
 	com_standalone = Cvar_Get("com_standalone", "0", CVAR_ROM);
+#ifdef GC_CLASSIC	/* As in ioq3dc: Dreamcast servers want BASEGAME "baseq3" in GAME_VERSION. */
+	com_basegame = Cvar_Get("com_basegame", "dcq3", CVAR_INIT);
+#else
 	com_basegame = Cvar_Get("com_basegame", BASEGAME, CVAR_INIT);
+#endif
 	com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT);
 	
 	if(!com_basegame->string[0])

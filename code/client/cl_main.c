@@ -734,7 +734,11 @@ void CL_Record_f( void ) {
 	if ( Cmd_Argc() == 2 ) {
 		s = Cmd_Argv(1);
 		Q_strncpyz( demoName, s, sizeof( demoName ) );
-#ifdef LEGACY_PROTOCOL
+#ifdef USE_PROTOCOL_43
+		if(clc.compat)
+			Com_sprintf(name, sizeof(name), "demos/%s.dm3", demoName);
+		else
+#elif defined(LEGACY_PROTOCOL)
 		if(clc.compat)
 			Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->integer);
 		else
@@ -746,7 +750,11 @@ void CL_Record_f( void ) {
 		// scan for a free demo name
 		for ( number = 0 ; number <= 9999 ; number++ ) {
 			CL_DemoFilename( number, demoName );
-#ifdef LEGACY_PROTOCOL
+#ifdef USE_PROTOCOL_43
+			if(clc.compat)
+				Com_sprintf(name, sizeof(name), "demos/%s.dm3", demoName);
+			else
+#elif defined(LEGACY_PROTOCOL)
 			if(clc.compat)
 				Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->integer);
 			else
@@ -782,6 +790,12 @@ void CL_Record_f( void ) {
 	MSG_Init (&buf, bufData, sizeof(bufData));
 	MSG_Bitstream(&buf);
 
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		MSG_InitOOB( &buf, bufData, sizeof(bufData) );
+		buf.compat = qtrue;
+	} else
+#endif
 	// NOTE, MRE: all server->client messages now acknowledge
 	MSG_WriteLong( &buf, clc.reliableSequence );
 
@@ -810,6 +824,11 @@ void CL_Record_f( void ) {
 		MSG_WriteDeltaEntity (&buf, &nullstate, ent, qtrue );
 	}
 
+#ifdef USE_PROTOCOL_43
+	if ( buf.compat ) {
+		MSG_WriteByte( &buf, 0 );
+	} else {
+#endif
 	MSG_WriteByte( &buf, svc_EOF );
 	
 	// finished writing the gamestate stuff
@@ -821,6 +840,9 @@ void CL_Record_f( void ) {
 
 	// finished writing the client packet
 	MSG_WriteByte( &buf, svc_EOF );
+#ifdef USE_PROTOCOL_43
+	}
+#endif
 
 	// write it to the demo file
 	len = LittleLong( clc.serverMessageSequence - 1 );
@@ -964,6 +986,12 @@ void CL_ReadDemoMessage( void ) {
 
 	// init the message
 	MSG_Init( &buf, bufData, sizeof( bufData ) );
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		MSG_InitOOB( &buf, bufData, sizeof( bufData ) );
+		buf.compat = qtrue;
+	}
+#endif
 
 	// get the length
 	r = FS_Read (&buf.cursize, 4, clc.demofile);
@@ -1000,6 +1028,16 @@ static int CL_WalkDemoExt(char *arg, char *name, int *demofile)
 {
 	int i = 0;
 	*demofile = 0;
+
+#ifdef USE_PROTOCOL_43
+	Com_sprintf(name, MAX_OSPATH, "demos/%s.dm3", arg);
+	FS_FOpenFileRead(name, demofile, qtrue);
+	if (*demofile)
+	{
+		Com_Printf("Demo file: %s\n", name);
+		return PROTOCOL_LEGACY_VERSION;
+	}
+#endif
 
 #ifdef LEGACY_PROTOCOL
 	if(com_legacyprotocol->integer > 0)
@@ -1065,7 +1103,11 @@ static void CL_CompleteDemoName( char *args, int argNum )
 	{
 		char demoExt[ 16 ];
 
+#ifdef USE_PROTOCOL_43
+		Q_strncpyz( demoExt, ".dm3", sizeof( demoExt ) );
+#else
 		Com_sprintf(demoExt, sizeof(demoExt), ".%s%d", DEMOEXT, com_protocol->integer);
+#endif
 		Field_CompleteFilename( "demos", demoExt, qtrue, qtrue );
 	}
 }
@@ -1101,6 +1143,15 @@ void CL_PlayDemo_f( void ) {
 	// check for an extension .DEMOEXT_?? (?? is protocol)
 	ext_test = strrchr(arg, '.');
 	
+#ifdef USE_PROTOCOL_43
+	if(ext_test && !Q_stricmp(ext_test, ".dm3"))
+	{
+		protocol = PROTOCOL_LEGACY_VERSION;
+		Com_sprintf(name, sizeof(name), "demos/%s", arg);
+		FS_FOpenFileRead(name, &clc.demofile, qtrue);
+	}
+	else
+#endif
 	if(ext_test && !Q_stricmpn(ext_test + 1, DEMOEXT, ARRAY_LEN(DEMOEXT) - 1))
 	{
 		protocol = atoi(ext_test + ARRAY_LEN(DEMOEXT));
@@ -1869,7 +1920,12 @@ void CL_SendPureChecksums( void ) {
 	char cMsg[MAX_INFO_VALUE];
 
 	// if we are pure we need to send back a command with our referenced pk3 checksums
-	Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, FS_ReferencedPakPureChecksums());
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat )
+		Com_sprintf(cMsg, sizeof(cMsg), "cl_paks %s", FS_ReferencedPakPureChecksums(qtrue));
+	else
+#endif
+	Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, FS_ReferencedPakPureChecksums(qfalse));
 
 	CL_AddReliableCommand(cMsg, qfalse);
 }
@@ -1880,6 +1936,11 @@ CL_ResetPureClientAtServer
 =================
 */
 void CL_ResetPureClientAtServer( void ) {
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		return;
+	}
+#endif
 	CL_AddReliableCommand("vdr", qfalse);
 }
 
@@ -2369,6 +2430,12 @@ void CL_CheckForResend( void ) {
 		data[10+i] = 0;
 
     // NOTE TTimo don't forget to set the right data length!
+#ifdef USE_PROTOCOL_43
+		// protocol 43 servers do not decompress the connect packet
+		if ( clc.compat )
+			NET_OutOfBandPrint( NS_CLIENT, clc.serverAddress, "%s", data );
+		else
+#endif
 		NET_OutOfBandData( NS_CLIENT, clc.serverAddress, (byte *) &data[0], i+10 );
 		// the most current userinfo has been sent, so watch for any
 		// newer changes to userinfo variables
@@ -2777,6 +2844,9 @@ void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 	int		headerBytes;
 
 	clc.lastPacketTime = cls.realtime;
+#ifdef USE_PROTOCOL_43
+	msg->compat = qfalse;
+#endif
 
 	if ( msg->cursize >= 4 && *(int *)msg->data == -1 ) {
 		CL_ConnectionlessPacket( from, msg );
@@ -2802,6 +2872,9 @@ void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 		return;
 	}
 
+#ifdef USE_PROTOCOL_43
+	msg->compat = clc.compat;
+#endif
 	if (!CL_Netchan_Process( &clc.netchan, msg) ) {
 		return;		// out of order, duplicated, etc
 	}
@@ -3159,6 +3232,10 @@ int CL_ScaledMilliseconds(void) {
 	return Sys_Milliseconds()*com_timescale->value;
 }
 
+static int CL_FS_FileIsInPAK( const char *name, int *pChecksum ) {
+	return FS_FileIsInPAK( name, qfalse, pChecksum );
+}
+
 /*
 ============
 CL_InitRef
@@ -3227,7 +3304,7 @@ void CL_InitRef( void ) {
 	ri.FS_WriteFile = FS_WriteFile;
 	ri.FS_FreeFileList = FS_FreeFileList;
 	ri.FS_ListFiles = FS_ListFiles;
-	ri.FS_FileIsInPAK = FS_FileIsInPAK;
+	ri.FS_FileIsInPAK = CL_FS_FileIsInPAK;
 	ri.FS_FileExists = FS_FileExists;
 	ri.Cvar_Get = Cvar_Get;
 	ri.Cvar_Set = Cvar_Set;

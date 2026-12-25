@@ -9,7 +9,7 @@ FLAVOR_CFLAGS := -DBASEGAME=\"baseoa\" -DSTANDALONE
 else ifeq ($(FLAVOR),classic)
 TARGET := ioquake3_gc_classic
 BUILD := build_classic
-FLAVOR_CFLAGS := -DBASEGAME=\"dcq3\" -DGC_CLASSIC
+FLAVOR_CFLAGS := -DBASEGAME=\"baseq3\" -DGC_CLASSIC -DUSE_PROTOCOL_43
 else
 $(error Unknown FLAVOR "$(FLAVOR)": use q3a, oa or classic)
 endif
