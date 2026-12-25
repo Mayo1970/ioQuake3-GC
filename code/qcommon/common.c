@@ -36,7 +36,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 int demo_protocols[] =
+#ifdef USE_PROTOCOL_43
+{ 0 };
+#else
 { 67, 66, 0 };
+#endif
 
 #define MAX_NUM_ARGVS	50
 
@@ -1856,6 +1860,13 @@ void Com_InitHunkMemory( void ) {
 		int freeBytes = (int)SYS_GetArena1Size() - GC_HUNK_RESERVE - GC_HUNK_SLACK;
 		int fitMegs = freeBytes > 0 ? freeBytes / ( 1024 * 1024 ) : 0;
 
+#ifdef GC_CLASSIC
+		// split screen needs the part of a megabyte that is left
+		if ( s_hunkTotal > freeBytes && fitMegs >= nMinAlloc ) {
+			s_hunkTotal = freeBytes & ~0xffff;
+			Com_Printf( "com_hunkMegs %i does not fit in free memory, allocating %i KB.\n", cv->integer, s_hunkTotal / 1024 );
+		} else
+#endif
 		if ( s_hunkTotal > fitMegs * 1024 * 1024 ) {
 			if ( fitMegs < nMinAlloc ) {
 				Com_Error( ERR_FATAL, "com_hunkMegs: only %i megs fit in free memory, minimum is %i", fitMegs, nMinAlloc );
@@ -3005,7 +3016,11 @@ void Com_Init( char *commandLine ) {
 	CL_InitKeyCommands();
 
 	com_standalone = Cvar_Get("com_standalone", "0", CVAR_ROM);
+#ifdef GC_CLASSIC	/* As in ioq3dc: Dreamcast servers want BASEGAME "baseq3" in GAME_VERSION. */
+	com_basegame = Cvar_Get("com_basegame", "dcq3", CVAR_INIT);
+#else
 	com_basegame = Cvar_Get("com_basegame", BASEGAME, CVAR_INIT);
+#endif
 	com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT);
 	
 	if(!com_basegame->string[0])
@@ -3132,6 +3147,7 @@ void Com_Init( char *commandLine ) {
 	// add + commands from command line
 	if ( !Com_AddStartupCommands() ) {
 		// if the user didn't give any commands, run default action
+#ifndef GC_CLASSIC	/* the Dreamcast movies are .sfd, which has no decoder here yet */
 		if ( !com_dedicated->integer ) {
 			Cbuf_AddText ("cinematic idlogo.RoQ\n");
 			if( !com_introPlayed->integer ) {
@@ -3139,6 +3155,7 @@ void Com_Init( char *commandLine ) {
 				Cvar_Set( "nextmap", "cinematic intro.RoQ" );
 			}
 		}
+#endif
 	}
 
 	// start in full screen ui mode

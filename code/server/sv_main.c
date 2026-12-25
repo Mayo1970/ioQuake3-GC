@@ -804,6 +804,10 @@ static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	MSG_BeginReadingOOB( msg );
 	MSG_ReadLong( msg );		// skip the -1 marker
 
+#ifdef USE_PROTOCOL_43
+	// protocol 43 clients send plain text; compressed data starts with its size, below 1024
+	if ( msg->cursize > 12 && msg->data[12] < 4 )
+#endif
 	if (!Q_strncmp("connect", (char *) &msg->data[4], 7)) {
 		Huff_Decompress(msg, 12);
 	}
@@ -850,6 +854,9 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 	client_t	*cl;
 	int			qport;
 
+#ifdef USE_PROTOCOL_43
+	msg->compat = qfalse;
+#endif
 	// check for connectionless packet (0xffffffff) first
 	if ( msg->cursize >= 4 && *(int *)msg->data == -1) {
 		SV_ConnectionlessPacket( from, msg );
@@ -885,6 +892,9 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 		}
 
 		// make sure it is a valid, in sequence packet
+#ifdef USE_PROTOCOL_43
+		msg->compat = cl->compat;
+#endif
 		if (SV_Netchan_Process(cl, msg)) {
 			// zombie clients still need to do the Netchan_Process
 			// to make sure they don't need to retransmit the final
@@ -1020,6 +1030,12 @@ static qboolean SV_CheckPaused( void ) {
 	count = 0;
 	for (i=0,cl=svs.clients ; i < sv_maxclients->integer ; i++,cl++) {
 		if ( cl->state >= CS_CONNECTED && cl->netchan.remoteAddress.type != NA_BOT ) {
+#ifdef USE_SPLITSCREEN
+			// split screen players share one pause menu
+			if ( cl->netchan.remoteAddress.type == NA_LOOPBACK && cl->netchan.remoteAddress.port ) {
+				continue;
+			}
+#endif
 			count++;
 		}
 	}
@@ -1035,6 +1051,22 @@ static qboolean SV_CheckPaused( void ) {
 		Cvar_Set("sv_paused", "1");
 	return qtrue;
 }
+
+#ifdef USE_SPLITSCREEN
+// Protocol 43 does not send the client number, so split screen asks the server for it.
+int SV_LocalClientNum( int port ) {
+	int			i;
+	client_t	*cl;
+
+	for ( i = 0, cl = svs.clients ; i < sv_maxclients->integer ; i++, cl++ ) {
+		if ( cl->state >= CS_CONNECTED && cl->netchan.remoteAddress.type == NA_LOOPBACK
+			&& cl->netchan.remoteAddress.port == port ) {
+			return i;
+		}
+	}
+	return -1;
+}
+#endif
 
 /*
 ==================

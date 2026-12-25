@@ -122,8 +122,10 @@ cvar_t	*cl_consoleKeys;
 
 cvar_t	*cl_rate;
 
+#ifndef USE_SPLITSCREEN
 clientActive_t		cl;
 clientConnection_t	clc;
+#endif
 clientStatic_t		cls;
 vm_t				*cgvm;
 
@@ -734,7 +736,11 @@ void CL_Record_f( void ) {
 	if ( Cmd_Argc() == 2 ) {
 		s = Cmd_Argv(1);
 		Q_strncpyz( demoName, s, sizeof( demoName ) );
-#ifdef LEGACY_PROTOCOL
+#ifdef USE_PROTOCOL_43
+		if(clc.compat)
+			Com_sprintf(name, sizeof(name), "demos/%s.dm3", demoName);
+		else
+#elif defined(LEGACY_PROTOCOL)
 		if(clc.compat)
 			Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->integer);
 		else
@@ -746,7 +752,11 @@ void CL_Record_f( void ) {
 		// scan for a free demo name
 		for ( number = 0 ; number <= 9999 ; number++ ) {
 			CL_DemoFilename( number, demoName );
-#ifdef LEGACY_PROTOCOL
+#ifdef USE_PROTOCOL_43
+			if(clc.compat)
+				Com_sprintf(name, sizeof(name), "demos/%s.dm3", demoName);
+			else
+#elif defined(LEGACY_PROTOCOL)
 			if(clc.compat)
 				Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->integer);
 			else
@@ -782,6 +792,12 @@ void CL_Record_f( void ) {
 	MSG_Init (&buf, bufData, sizeof(bufData));
 	MSG_Bitstream(&buf);
 
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		MSG_InitOOB( &buf, bufData, sizeof(bufData) );
+		buf.compat = qtrue;
+	} else
+#endif
 	// NOTE, MRE: all server->client messages now acknowledge
 	MSG_WriteLong( &buf, clc.reliableSequence );
 
@@ -810,6 +826,11 @@ void CL_Record_f( void ) {
 		MSG_WriteDeltaEntity (&buf, &nullstate, ent, qtrue );
 	}
 
+#ifdef USE_PROTOCOL_43
+	if ( buf.compat ) {
+		MSG_WriteByte( &buf, 0 );
+	} else {
+#endif
 	MSG_WriteByte( &buf, svc_EOF );
 	
 	// finished writing the gamestate stuff
@@ -821,6 +842,9 @@ void CL_Record_f( void ) {
 
 	// finished writing the client packet
 	MSG_WriteByte( &buf, svc_EOF );
+#ifdef USE_PROTOCOL_43
+	}
+#endif
 
 	// write it to the demo file
 	len = LittleLong( clc.serverMessageSequence - 1 );
@@ -964,6 +988,12 @@ void CL_ReadDemoMessage( void ) {
 
 	// init the message
 	MSG_Init( &buf, bufData, sizeof( bufData ) );
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		MSG_InitOOB( &buf, bufData, sizeof( bufData ) );
+		buf.compat = qtrue;
+	}
+#endif
 
 	// get the length
 	r = FS_Read (&buf.cursize, 4, clc.demofile);
@@ -1000,6 +1030,16 @@ static int CL_WalkDemoExt(char *arg, char *name, int *demofile)
 {
 	int i = 0;
 	*demofile = 0;
+
+#ifdef USE_PROTOCOL_43
+	Com_sprintf(name, MAX_OSPATH, "demos/%s.dm3", arg);
+	FS_FOpenFileRead(name, demofile, qtrue);
+	if (*demofile)
+	{
+		Com_Printf("Demo file: %s\n", name);
+		return PROTOCOL_LEGACY_VERSION;
+	}
+#endif
 
 #ifdef LEGACY_PROTOCOL
 	if(com_legacyprotocol->integer > 0)
@@ -1065,7 +1105,11 @@ static void CL_CompleteDemoName( char *args, int argNum )
 	{
 		char demoExt[ 16 ];
 
+#ifdef USE_PROTOCOL_43
+		Q_strncpyz( demoExt, ".dm3", sizeof( demoExt ) );
+#else
 		Com_sprintf(demoExt, sizeof(demoExt), ".%s%d", DEMOEXT, com_protocol->integer);
+#endif
 		Field_CompleteFilename( "demos", demoExt, qtrue, qtrue );
 	}
 }
@@ -1101,6 +1145,15 @@ void CL_PlayDemo_f( void ) {
 	// check for an extension .DEMOEXT_?? (?? is protocol)
 	ext_test = strrchr(arg, '.');
 	
+#ifdef USE_PROTOCOL_43
+	if(ext_test && !Q_stricmp(ext_test, ".dm3"))
+	{
+		protocol = PROTOCOL_LEGACY_VERSION;
+		Com_sprintf(name, sizeof(name), "demos/%s", arg);
+		FS_FOpenFileRead(name, &clc.demofile, qtrue);
+	}
+	else
+#endif
 	if(ext_test && !Q_stricmpn(ext_test + 1, DEMOEXT, ARRAY_LEN(DEMOEXT) - 1))
 	{
 		protocol = atoi(ext_test + ARRAY_LEN(DEMOEXT));
@@ -1312,6 +1365,9 @@ void CL_MapLoading( void ) {
 		Com_Memset( clc.serverMessage, 0, sizeof( clc.serverMessage ) );
 		Com_Memset( &cl.gameState, 0, sizeof( cl.gameState ) );
 		clc.lastPacketSentTime = -9999;
+#ifdef USE_SPLITSCREEN
+		CL_SplitMapLoading();
+#endif
 		SCR_UpdateScreen();
 	} else {
 		// clear nextmap so the cinematic shutdown doesn't execute it
@@ -1325,6 +1381,9 @@ void CL_MapLoading( void ) {
 		NET_StringToAdr( clc.servername, &clc.serverAddress, NA_UNSPEC);
 		// we don't need a challenge on the localhost
 
+#ifdef USE_SPLITSCREEN
+		CL_SplitBegin();
+#endif
 		CL_CheckForResend();
 	}
 }
@@ -1390,6 +1449,11 @@ void CL_Disconnect( qboolean showMainMenu ) {
 	if ( !com_cl_running || !com_cl_running->integer ) {
 		return;
 	}
+
+#ifdef USE_SPLITSCREEN
+	// first the other split screen players leave
+	CL_SplitEnd();
+#endif
 
 	// shutting down the client so enter full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
@@ -1869,7 +1933,12 @@ void CL_SendPureChecksums( void ) {
 	char cMsg[MAX_INFO_VALUE];
 
 	// if we are pure we need to send back a command with our referenced pk3 checksums
-	Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, FS_ReferencedPakPureChecksums());
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat )
+		Com_sprintf(cMsg, sizeof(cMsg), "cl_paks %s", FS_ReferencedPakPureChecksums(qtrue));
+	else
+#endif
+	Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, FS_ReferencedPakPureChecksums(qfalse));
 
 	CL_AddReliableCommand(cMsg, qfalse);
 }
@@ -1880,6 +1949,11 @@ CL_ResetPureClientAtServer
 =================
 */
 void CL_ResetPureClientAtServer( void ) {
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		return;
+	}
+#endif
 	CL_AddReliableCommand("vdr", qfalse);
 }
 
@@ -1894,6 +1968,9 @@ doesn't know what graphics to reload
 =================
 */
 void CL_Vid_Restart_f( void ) {
+#ifdef USE_SPLITSCREEN
+	CL_SetLocal( 0 );
+#endif
 
 	// Settings may have changed so stop recording now
 	if( CL_VideoRecording( ) ) {
@@ -2053,6 +2130,9 @@ Called when all downloading has been completed
 =================
 */
 void CL_DownloadsComplete( void ) {
+#ifdef USE_SPLITSCREEN
+	int		i;
+#endif
 
 #ifdef USE_CURL
 	// if we downloaded with cURL
@@ -2085,6 +2165,14 @@ void CL_DownloadsComplete( void ) {
 		return;
 	}
 
+#ifdef USE_SPLITSCREEN
+	// the level loads one time, after all local players have the gamestate
+	if ( !CL_SplitReady() ) {
+		return;
+	}
+	CL_SplitSetState( CA_LOADING );
+#endif
+
 	// let the client game init and load data
 	clc.state = CA_LOADING;
 
@@ -2109,6 +2197,15 @@ void CL_DownloadsComplete( void ) {
 	// initialize the CGame
 	cls.cgameStarted = qtrue;
 	CL_InitCGame();
+
+#ifdef USE_SPLITSCREEN
+	for ( i = cl_numLocals - 1 ; i > 0 ; i-- ) {
+		CL_SetLocal( i );
+		CL_SendPureChecksums();
+		CL_WritePacket();
+	}
+	CL_SetLocal( 0 );
+#endif
 
 	// set pure checksums
 	CL_SendPureChecksums();
@@ -2341,9 +2438,14 @@ void CL_CheckForResend( void ) {
 		
 	case CA_CHALLENGING:
 		// sending back the challenge
+#ifdef USE_SPLITSCREEN
+		port = CL_LocalQport();
+		Q_strncpyz( info, CL_LocalUserinfo(), sizeof( info ) );
+#else
 		port = Cvar_VariableValue ("net_qport");
 
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
+#endif
 		
 #ifdef LEGACY_PROTOCOL
 		if(com_legacyprotocol->integer == com_protocol->integer)
@@ -2369,6 +2471,12 @@ void CL_CheckForResend( void ) {
 		data[10+i] = 0;
 
     // NOTE TTimo don't forget to set the right data length!
+#ifdef USE_PROTOCOL_43
+		// protocol 43 servers do not decompress the connect packet
+		if ( clc.compat )
+			NET_OutOfBandPrint( NS_CLIENT, clc.serverAddress, "%s", data );
+		else
+#endif
 		NET_OutOfBandData( NS_CLIENT, clc.serverAddress, (byte *) &data[0], i+10 );
 		// the most current userinfo has been sent, so watch for any
 		// newer changes to userinfo variables
@@ -2697,7 +2805,11 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 			}
 		}
 
-#ifdef LEGACY_PROTOCOL
+#if defined(USE_SPLITSCREEN) && defined(LEGACY_PROTOCOL)
+		Netchan_Setup(NS_CLIENT, &clc.netchan, from, CL_LocalQport(), clc.challenge, clc.compat);
+#elif defined(USE_SPLITSCREEN)
+		Netchan_Setup(NS_CLIENT, &clc.netchan, from, CL_LocalQport(), clc.challenge, qfalse);
+#elif defined(LEGACY_PROTOCOL)
 		Netchan_Setup(NS_CLIENT, &clc.netchan, from, Cvar_VariableValue("net_qport"),
 			      clc.challenge, clc.compat);
 #else
@@ -2773,10 +2885,17 @@ CL_PacketEvent
 A packet has arrived from the main event loop
 =================
 */
+#ifdef USE_SPLITSCREEN
+static void CL_LocalPacketEvent( netadr_t from, msg_t *msg ) {
+#else
 void CL_PacketEvent( netadr_t from, msg_t *msg ) {
+#endif
 	int		headerBytes;
 
 	clc.lastPacketTime = cls.realtime;
+#ifdef USE_PROTOCOL_43
+	msg->compat = qfalse;
+#endif
 
 	if ( msg->cursize >= 4 && *(int *)msg->data == -1 ) {
 		CL_ConnectionlessPacket( from, msg );
@@ -2802,6 +2921,9 @@ void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 		return;
 	}
 
+#ifdef USE_PROTOCOL_43
+	msg->compat = clc.compat;
+#endif
 	if (!CL_Netchan_Process( &clc.netchan, msg) ) {
 		return;		// out of order, duplicated, etc
 	}
@@ -2825,6 +2947,23 @@ void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 		CL_WriteDemoMessage( msg, headerBytes );
 	}
 }
+
+#ifdef USE_SPLITSCREEN
+void CL_PacketEvent( netadr_t from, msg_t *msg ) {
+	int		local = cl_local;
+
+	// the loopback port is the number of the local player
+	if ( from.type != NA_LOOPBACK ) {
+		CL_SetLocal( 0 );
+	} else if ( from.port < cl_numLocals ) {
+		CL_SetLocal( from.port );
+	} else {
+		return;
+	}
+	CL_LocalPacketEvent( from, msg );
+	CL_SetLocal( local );
+}
+#endif
 
 /*
 ==================
@@ -2883,6 +3022,13 @@ void CL_CheckUserinfo( void ) {
 	if(CL_CheckPaused())
 		return;
 
+#ifdef USE_SPLITSCREEN
+	if ( cl_numLocals > 1 || CL_LocalSlot() ) {
+		CL_CheckLocalUserinfo();
+		return;
+	}
+#endif
+
 	// send a reliable userinfo update if needed
 	if(cvar_modifiedFlags & CVAR_USERINFO)
 	{
@@ -2898,6 +3044,11 @@ CL_Frame
 ==================
 */
 void CL_Frame ( int msec ) {
+#ifdef USE_SPLITSCREEN
+	int		i;
+
+	CL_SetLocal( 0 );
+#endif
 
 	if ( !com_cl_running->integer ) {
 		return;
@@ -2996,6 +3147,18 @@ void CL_Frame ( int msec ) {
 	if ( cl_timegraph->integer ) {
 		SCR_DebugGraph ( cls.realFrametime * 0.25 );
 	}
+
+#ifdef USE_SPLITSCREEN
+	for ( i = cl_numLocals - 1 ; i > 0 ; i-- ) {
+		CL_SetLocal( i );
+		CL_CheckUserinfo();
+		CL_CheckTimeout();
+		CL_SendCmd();
+		CL_CheckForResend();
+		CL_SetCGameTime();
+	}
+	CL_SetLocal( 0 );
+#endif
 
 	// see if we need to update any userinfo
 	CL_CheckUserinfo();
@@ -3159,6 +3322,10 @@ int CL_ScaledMilliseconds(void) {
 	return Sys_Milliseconds()*com_timescale->value;
 }
 
+static int CL_FS_FileIsInPAK( const char *name, int *pChecksum ) {
+	return FS_FileIsInPAK( name, qfalse, pChecksum );
+}
+
 /*
 ============
 CL_InitRef
@@ -3227,7 +3394,7 @@ void CL_InitRef( void ) {
 	ri.FS_WriteFile = FS_WriteFile;
 	ri.FS_FreeFileList = FS_FreeFileList;
 	ri.FS_ListFiles = FS_ListFiles;
-	ri.FS_FileIsInPAK = FS_FileIsInPAK;
+	ri.FS_FileIsInPAK = CL_FS_FileIsInPAK;
 	ri.FS_FileExists = FS_FileExists;
 	ri.Cvar_Get = Cvar_Get;
 	ri.Cvar_Set = Cvar_Set;
@@ -3423,6 +3590,9 @@ void CL_Init( void ) {
 	cls.realtime = 0;
 
 	CL_InitInput ();
+#ifdef USE_SPLITSCREEN
+	CL_SplitInit();
+#endif
 
 	//
 	// register our variables
@@ -3505,8 +3675,13 @@ void CL_Init( void ) {
 
 	j_pitch =        Cvar_Get ("j_pitch",        "0.022", CVAR_ARCHIVE);
 	j_yaw =          Cvar_Get ("j_yaw",          "-0.022", CVAR_ARCHIVE);
+#ifdef GC_CLASSIC
+	j_forward =      Cvar_Get ("j_forward",      "-0.0039", CVAR_ARCHIVE);
+	j_side =         Cvar_Get ("j_side",         "0.0039", CVAR_ARCHIVE);
+#else
 	j_forward =      Cvar_Get ("j_forward",      "-0.25", CVAR_ARCHIVE);
 	j_side =         Cvar_Get ("j_side",         "0.25", CVAR_ARCHIVE);
+#endif
 	j_up =           Cvar_Get ("j_up",           "1", CVAR_ARCHIVE);
 
 	j_pitch_axis =   Cvar_Get ("j_pitch_axis",   "3", CVAR_ARCHIVE);

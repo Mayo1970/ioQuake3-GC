@@ -260,11 +260,60 @@ typedef enum {
 	K_EURO,
 	K_UNDO,
 
+#ifdef GC_CLASSIC
+	// Gamepad controls
+	K_PAD0_A,
+	K_PAD0_B,
+	K_PAD0_X,
+	K_PAD0_Y,
+	K_PAD0_BACK,
+	K_PAD0_GUIDE,
+	K_PAD0_START,
+	K_PAD0_LEFTSTICK_CLICK,
+	K_PAD0_RIGHTSTICK_CLICK,
+	K_PAD0_LEFTSHOULDER,
+	K_PAD0_RIGHTSHOULDER,
+	K_PAD0_DPAD_UP,
+	K_PAD0_DPAD_DOWN,
+	K_PAD0_DPAD_LEFT,
+	K_PAD0_DPAD_RIGHT,
+
+	K_PAD0_LEFTSTICK_LEFT,
+	K_PAD0_LEFTSTICK_RIGHT,
+	K_PAD0_LEFTSTICK_UP,
+	K_PAD0_LEFTSTICK_DOWN,
+	K_PAD0_RIGHTSTICK_LEFT,
+	K_PAD0_RIGHTSTICK_RIGHT,
+	K_PAD0_RIGHTSTICK_UP,
+	K_PAD0_RIGHTSTICK_DOWN,
+	K_PAD0_LEFTTRIGGER,
+	K_PAD0_RIGHTTRIGGER,
+
+	K_PAD0_MISC1,    /* Xbox Series X share button, PS5 microphone button, Nintendo Switch Pro capture button, Amazon Luna microphone button */
+	K_PAD0_PADDLE1,  /* Xbox Elite paddle P1 */
+	K_PAD0_PADDLE2,  /* Xbox Elite paddle P3 */
+	K_PAD0_PADDLE3,  /* Xbox Elite paddle P2 */
+	K_PAD0_PADDLE4,  /* Xbox Elite paddle P4 */
+	K_PAD0_TOUCHPAD, /* PS4/PS5 touchpad button */
+#endif
+
 	// Pseudo-key that brings the console down
 	K_CONSOLE,
 
+#ifdef GC_CLASSIC
+	// Gamepads 2-4 repeat the PAD0 keys in the same order
+	K_PAD1_A,
+	K_PAD3_LAST = K_PAD1_A + 3 * ( K_PAD0_TOUCHPAD - K_PAD0_A + 1 ) - 1,
+#endif
+
 	MAX_KEYS
 } keyNum_t;
+
+#ifdef GC_CLASSIC
+#define PAD_NUM_KEYS			( K_PAD0_TOUCHPAD - K_PAD0_A + 1 )
+// Key of gamepad pad (0-3) that matches the given PAD0 key
+#define PAD_KEY( key, pad )		( (pad) ? K_PAD1_A + ( (pad) - 1 ) * PAD_NUM_KEYS + (key) - K_PAD0_A : (key) )
+#endif
 
 // MAX_KEYS replaces K_LAST_KEY, however some mods may have used K_LAST_KEY
 // in detecting binds, so we leave it defined to the old hardcoded value

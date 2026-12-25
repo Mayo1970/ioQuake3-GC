@@ -289,6 +289,42 @@ keyname_t keynames[] =
 	{"EURO", K_EURO},
 	{"UNDO", K_UNDO},
 
+#ifdef GC_CLASSIC
+	{"PAD0_A", K_PAD0_A },
+	{"PAD0_B", K_PAD0_B },
+	{"PAD0_X", K_PAD0_X },
+	{"PAD0_Y", K_PAD0_Y },
+	{"PAD0_BACK", K_PAD0_BACK },
+	{"PAD0_GUIDE", K_PAD0_GUIDE },
+	{"PAD0_START", K_PAD0_START },
+	{"PAD0_LEFTSTICK_CLICK", K_PAD0_LEFTSTICK_CLICK },
+	{"PAD0_RIGHTSTICK_CLICK", K_PAD0_RIGHTSTICK_CLICK },
+	{"PAD0_LEFTSHOULDER", K_PAD0_LEFTSHOULDER },
+	{"PAD0_RIGHTSHOULDER", K_PAD0_RIGHTSHOULDER },
+	{"PAD0_DPAD_UP", K_PAD0_DPAD_UP },
+	{"PAD0_DPAD_DOWN", K_PAD0_DPAD_DOWN },
+	{"PAD0_DPAD_LEFT", K_PAD0_DPAD_LEFT },
+	{"PAD0_DPAD_RIGHT", K_PAD0_DPAD_RIGHT },
+
+	{"PAD0_LEFTSTICK_LEFT", K_PAD0_LEFTSTICK_LEFT },
+	{"PAD0_LEFTSTICK_RIGHT", K_PAD0_LEFTSTICK_RIGHT },
+	{"PAD0_LEFTSTICK_UP", K_PAD0_LEFTSTICK_UP },
+	{"PAD0_LEFTSTICK_DOWN", K_PAD0_LEFTSTICK_DOWN },
+	{"PAD0_RIGHTSTICK_LEFT", K_PAD0_RIGHTSTICK_LEFT },
+	{"PAD0_RIGHTSTICK_RIGHT", K_PAD0_RIGHTSTICK_RIGHT },
+	{"PAD0_RIGHTSTICK_UP", K_PAD0_RIGHTSTICK_UP },
+	{"PAD0_RIGHTSTICK_DOWN", K_PAD0_RIGHTSTICK_DOWN },
+	{"PAD0_LEFTTRIGGER", K_PAD0_LEFTTRIGGER },
+	{"PAD0_RIGHTTRIGGER", K_PAD0_RIGHTTRIGGER },
+
+	{"PAD0_MISC1", K_PAD0_MISC1 },
+	{"PAD0_PADDLE1", K_PAD0_PADDLE1 },
+	{"PAD0_PADDLE2", K_PAD0_PADDLE2 },
+	{"PAD0_PADDLE3", K_PAD0_PADDLE3 },
+	{"PAD0_PADDLE4", K_PAD0_PADDLE4 },
+	{"PAD0_TOUCHPAD", K_PAD0_TOUCHPAD },
+#endif
+
 	{NULL,0}
 };
 
@@ -816,6 +852,19 @@ int Key_StringToKeynum( char *str ) {
 		}
 	}
 
+#ifdef GC_CLASSIC
+	// gamepads 2-4 have no entries of their own in the table
+	if ( !Q_stricmpn( str, "PAD", 3 ) && str[3] >= '1' && str[3] <= '3' ) {
+		char	name[32];
+		int		n;
+
+		Q_strncpyz( name, str, sizeof( name ) );
+		name[3] = '0';
+		n = Key_StringToKeynum( name );
+		return n < 0 ? -1 : PAD_KEY( n, str[3] - '0' );
+	}
+#endif
+
 	// scan for a text match
 	for ( kn=keynames ; kn->name ; kn++ ) {
 		if ( !Q_stricmp( str,kn->name ) )
@@ -860,6 +909,17 @@ char *Key_KeynumToString( int keynum ) {
 			"A", "B", "X", "Y", "Z", "START", "L", "R"
 		};
 		return gc_names[keynum - K_JOY1];
+	}
+#endif
+
+#ifdef GC_CLASSIC
+	if ( keynum >= K_PAD1_A && keynum <= K_PAD3_LAST ) {
+		static	char	padstr[32];
+
+		i = keynum - K_PAD1_A;
+		Q_strncpyz( padstr, Key_KeynumToString( K_PAD0_A + i % PAD_NUM_KEYS ), sizeof( padstr ) );
+		padstr[3] = '1' + i / PAD_NUM_KEYS;
+		return padstr;
 	}
 #endif
 
@@ -1175,6 +1235,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		return;
 	if( !keys[key].binding || !keys[key].binding[0] )
 		return;
+#ifdef USE_SPLITSCREEN
+	if( cl_deviceIdle )
+		return;
+#endif
 	Q_strncpyz( buf, keys[key].binding, sizeof( buf ) );
 
 	// run all bind commands if console, ui, etc aren't reading keys
@@ -1199,6 +1263,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 				char cmd[1024];
 				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %d\n",
 					( down ) ? '+' : '-', p + 1, key, time );
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( cmd );
 			}
 		}
@@ -1206,6 +1274,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		{
 			// normal commands only execute on key press
 			if ( allCommands || CL_BindUICommand( p ) ) {
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( p );
 				Cbuf_AddText( "\n" );
 			}
@@ -1245,6 +1317,17 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
+#ifdef USE_SPLITSCREEN
+	// as on the Dreamcast, START opens the menu of its player
+	if ( ( key == K_PAD0_START || ( key >= K_PAD1_A && key <= K_PAD3_LAST
+			&& ( key - K_PAD1_A ) % PAD_NUM_KEYS == K_PAD0_START - K_PAD0_A ) )
+		&& ( !keys[key].binding || !keys[key].binding[0] ) && !cl_deviceIdle
+		&& clc.state == CA_ACTIVE && !clc.demoplaying && Key_GetCatcher( ) == 0 ) {
+		cl_menuLocal = cl_local;
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
+		return;
+	}
+#endif
 
 	// keys can still be used for bound actions
 	if ( ( key < 128 || key == K_MOUSE1 ) &&
@@ -1273,7 +1356,12 @@ void CL_KeyDownEvent( int key, unsigned time )
 
 		if ( !( Key_GetCatcher( ) & KEYCATCH_UI ) ) {
 			if ( clc.state == CA_ACTIVE && !clc.demoplaying ) {
+#ifdef USE_SPLITSCREEN
+				cl_menuLocal = cl_local;
+				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
+#else
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+#endif
 			}
 			else if ( clc.state != CA_DISCONNECTED ) {
 				CL_Disconnect_f();
@@ -1286,6 +1374,7 @@ void CL_KeyDownEvent( int key, unsigned time )
 		VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		return;
 	}
+
 
 	// distribute the key down event to the apropriate handler
 	if ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) {
@@ -1354,10 +1443,20 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
+#ifdef USE_SPLITSCREEN
+	int			local = cl_local;
+	qboolean	idle = cl_deviceIdle;
+
+	CL_SetDevice( CL_KeyDevice( key ) );
+#endif
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else
 		CL_KeyUpEvent( key, time );
+#ifdef USE_SPLITSCREEN
+	cl_deviceIdle = idle;
+	CL_SetLocal( local );
+#endif
 }
 
 /*

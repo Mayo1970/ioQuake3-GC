@@ -467,8 +467,13 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 
 	// set nextmap to the same map, but it may be overriden
 	// by the game startup or another console command
+#ifdef GC_CLASSIC
+	// the Dreamcast game reads a map name here, not a command
+	Cvar_Set( "nextmap", server );
+#else
 	Cvar_Set( "nextmap", "map_restart 0");
 //	Cvar_Set( "nextmap", va("map %s", server) );
+#endif
 
 	for (i=0 ; i<sv_maxclients->integer ; i++) {
 		// save when the server started for each client already connected
@@ -670,7 +675,12 @@ void SV_Init (void)
 	// systeminfo
 	Cvar_Get ("sv_cheats", "1", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
+#ifdef GC_CLASSIC
+	/* The pure check needs vm/cgame.qvm and vm/ui.qvm, and the Dreamcast pak has no QVM. */
+	sv_pure = Cvar_Get ("sv_pure", "0", CVAR_SYSTEMINFO );
+#else
 	sv_pure = Cvar_Get ("sv_pure", "1", CVAR_SYSTEMINFO );
+#endif
 #ifdef USE_VOIP
 	sv_voip = Cvar_Get("sv_voip", "1", CVAR_SYSTEMINFO | CVAR_LATCH);
 	Cvar_CheckRange(sv_voip, 0, 1, qtrue);
@@ -687,12 +697,21 @@ void SV_Init (void)
 	sv_timeout = Cvar_Get ("sv_timeout", "200", CVAR_TEMP );
 	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP );
 	Cvar_Get ("nextmap", "", CVAR_TEMP );
+#ifdef GC_CLASSIC
+	Cvar_Get ("sv_cyclemap", "1", CVAR_TEMP );
+#endif
 
 	sv_allowDownload = Cvar_Get ("sv_allowDownload", "0", CVAR_SERVERINFO);
 	Cvar_Get ("sv_dlURL", "", CVAR_SERVERINFO | CVAR_ARCHIVE);
 	
+#ifdef GC_CLASSIC
+	// lists the protocol 43 servers of the Dreamcast community, as in the PS3 port
+	sv_master[0] = Cvar_Get("sv_master1", "dc.dreamcast-talk.com", 0);
+	sv_master[1] = Cvar_Get("sv_master2", "", 0);
+#else
 	sv_master[0] = Cvar_Get("sv_master1", MASTER_SERVER_NAME, 0);
 	sv_master[1] = Cvar_Get("sv_master2", "master.ioquake3.org", 0);
+#endif
 	for(index = 2; index < MAX_MASTER_SERVERS; index++)
 		sv_master[index] = Cvar_Get(va("sv_master%d", index + 1), "", CVAR_ARCHIVE);
 
