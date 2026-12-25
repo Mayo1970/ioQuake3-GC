@@ -25,16 +25,16 @@ static qboolean  s_gx_hintValid;
 static qboolean  s_gx_texborrowed[GX_MAX_TEXOBJS];
 
 #ifdef GC_CLASSIC
-/* Hunk left free for the model and picture files that a menu still reads. */
-#define GX_MENU_HUNK_SPARE (1024 * 1024)
+/* Hunk left free for the files that a menu or a map still reads. */
+#define GX_HUNK_SPARE (1024 * 1024)
 
 /* The slot's buffer is hunk memory: the hunk clear after R_Shutdown releases it. */
 static byte      s_gx_texhunk[GX_MAX_TEXOBJS];
 
-/* The hunk is almost empty until a map loads, so the menu pictures live there. */
-static void *gx_menu_hunk_alloc(int size)
+/* The menus use little hunk and the Dreamcast maps leave 3 MB of it, so textures live there. */
+static void *gx_hunk_alloc(int size)
 {
-    if (Hunk_MemoryRemaining() < size + GX_MENU_HUNK_SPARE)
+    if (Hunk_MemoryRemaining() < size + GX_HUNK_SPARE)
         return NULL;
     /* HUNK_DEBUG puts a header before the block, so align here. */
     return (void *)(((intptr_t)ri.Hunk_Alloc(size + 31, h_low) + 31) & ~31);
@@ -579,19 +579,23 @@ void GXBE_Upload32(unsigned *data, int width, int height,
 
     /* GX texture data must be 32-byte aligned */
 #ifdef GC_CLASSIC
-    /* No pool fallback in a menu: the unzip code needs that memory. */
-    s_gx_texhunk[texnum] = !data && r_uiFullScreen->integer;
-    if (s_gx_texhunk[texnum])
-        buf = gx_menu_hunk_alloc(size);
+    /* Only images that upload once: a hunk block cannot be freed. */
+    if (tr.worldMapLoaded)
+        s_gx_texhunk[texnum] = hintValid
+            && (s_gx_hintName[0] != '*' || !strncmp(s_gx_hintName, "*lightmap", 9));
     else
+        s_gx_texhunk[texnum] = !data && r_uiFullScreen->integer;
+    buf = NULL;
+    if (s_gx_texhunk[texnum]) {
+        buf = gx_hunk_alloc(size);
+        s_gx_texhunk[texnum] = buf != NULL;
+    }
+    /* No pool fallback in a menu: the unzip code needs that memory. */
+    if (!buf && (tr.worldMapLoaded || data || !r_uiFullScreen->integer))
 #endif
     buf = GC_TexPoolAlloc(size);
     if (!buf) {
         int defSlot = tr.defaultImage ? tr.defaultImage->texnum : -1;
-
-#ifdef GC_CLASSIC
-        s_gx_texhunk[texnum] = qfalse;
-#endif
 
         if (defSlot >= 0 && defSlot != texnum && s_gx_texobj_valid[defSlot]) {
             s_gx_texobjs[texnum] = s_gx_texobjs[defSlot];

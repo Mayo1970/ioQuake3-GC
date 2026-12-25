@@ -14,7 +14,7 @@ SD card.
 |---|---|---|
 | **ioQuake3** | Quake III Arena | Single player with bots, LAN/online multiplayer through the Broadband Adapter |
 | **Open Arena** | Free/open Q3A-compatible game | Uses free OA game data — no retail purchase needed. Planned after Quake III Arena is done. |
-| **Classic** | The Dreamcast version of Quake III Arena | In work: only the menus are done. Uses data made from your own Dreamcast disc. |
+| **Classic** | The Dreamcast version of Quake III Arena | In work: the menus and single player with bots are done. Uses data made from your own Dreamcast disc. |
 
 ## Release package
 

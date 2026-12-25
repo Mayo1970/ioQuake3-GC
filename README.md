@@ -31,8 +31,8 @@ console with 24 MB of main memory.
 | Network (Broadband Adapter, ENC28J60 on SP1) | Works on hardware |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
-| Classic build (Dreamcast version): menus | Works in Dolphin, not tested on hardware |
-| Classic build: maps, network, music, movies, split screen | Not done |
+| Classic build (Dreamcast version): menus, single player with bots | Works in Dolphin, not tested on hardware |
+| Classic build: network, music, movies, split screen | Not done |
 
 ## Building
 
