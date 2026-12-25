@@ -115,6 +115,43 @@ ui_SRCS		:=	$(addprefix code/q3_ui/,ui_main.c ui_addbots.c ui_atoms.c \
 			code/game/bg_lib.c $(addprefix code/ui/,ui_syscalls.c) \
 			$(MOD_SHARED)
 
+UI_INC		:=	-I$(REPO_ROOT)/code/q3_ui
+
+ifeq ($(FLAVOR),classic)
+CLIENT_OBJ	+=	code/client/snd_codec_adp.o
+RENDERER_OBJ	+=	code/renderer/tr_image_pvr.o
+
+DC_BG		:=	$(addprefix code/dc/game/,bg_itemlist.c bg_misc.c \
+			bg_pmove.c bg_slidemove.c)
+
+qagame_SRCS	:=	$(addprefix code/dc/game/,ai_chat.c ai_cmd.c ai_dmnet.c \
+			ai_dmq3.c ai_main.c ai_team.c g_active.c g_bot.c g_client.c \
+			g_cmds.c g_combat.c g_dcutil.c g_items.c g_main.c g_misc.c \
+			g_missile.c g_mover.c g_session.c g_spawn.c g_svcmds.c \
+			g_target.c g_team.c g_trigger.c g_utils.c g_weapon.c) \
+			code/dc/shared/dc_info.c code/game/g_syscalls.c \
+			$(DC_BG) $(MOD_SHARED)
+
+cgame_SRCS	:=	$(addprefix code/dc/cgame/,cg_dc.c cg_draw.c cg_effects.c \
+			cg_ents.c cg_event.c cg_localents.c cg_main.c cg_marks.c \
+			cg_players.c cg_playerstate.c cg_predict.c cg_scoreboard.c \
+			cg_servercmds.c cg_snapshot.c cg_sound.c cg_view.c \
+			cg_weapons.c consolecmds.c) code/dc/shared/dc_draw.c \
+			code/cgame/cg_syscalls.c $(DC_BG) $(MOD_SHARED)
+
+ui_SRCS		:=	$(addprefix code/dc/ui/,ui_alert.c ui_arenaopts.c \
+			ui_atoms.c ui_backdrop.c ui_botselect.c ui_cheats.c \
+			ui_confirm.c ui_controls.c ui_dc.c ui_device.c ui_fade.c \
+			ui_field.c ui_gameinfo.c ui_gametype.c ui_keyboard.c \
+			ui_lobby.c ui_lords.c ui_pause.c ui_players.c \
+			ui_playersettings.c ui_playersetup.c ui_select.c \
+			ui_serverinfo.c ui_servers.c ui_setup.c ui_sound.c \
+			ui_splevel.c ui_sppostgame.c ui_spskill.c ui_startserver.c \
+			ui_title.c) code/dc/shared/dc_draw.c code/dc/shared/dc_info.c \
+			code/dc/game/bg_itemlist.c code/ui/ui_syscalls.c $(MOD_SHARED)
+UI_INC		:=	-I$(REPO_ROOT)/code/dc/ui
+endif
+
 CFLAGS		=	-O2 -Wall $(MACHDEP) -G 0 -msdata=none -DHW_DOL \
 			-DNO_VM_COMPILED -DUSE_LOCAL_HEADERS -DGC_DISC_ID=\"$(DISC_ID)\" \
 			$(FLAVOR_CFLAGS) $(DEBUG_CFLAGS) $(INCLUDE)
@@ -229,7 +266,7 @@ endef
 
 $(eval $(call GC_MODULE_RULES,qagame,QAGAME,))
 $(eval $(call GC_MODULE_RULES,cgame,CGAME,))
-$(eval $(call GC_MODULE_RULES,ui,UI,-I$(REPO_ROOT)/code/q3_ui))
+$(eval $(call GC_MODULE_RULES,ui,UI,$(UI_INC)))
 
 $(OUTPUT).dol: $(OUTPUT).elf
 $(OUTPUT).elf: $(OFILES)

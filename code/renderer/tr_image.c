@@ -1073,6 +1073,14 @@ image_t *R_CreateImage( const char *name, const byte *pic, int width, int height
 	GXBE_SetUploadImage( name, allowPicmip );
 #endif
 
+#ifdef GC_CLASSIC
+	if ( r_gcPvrFile ) {
+		image->internalFormat = r_gcPvrAlpha ? GL_RGBA : GL_RGB;
+		image->uploadWidth = width;
+		image->uploadHeight = height;
+		GXBE_Upload32( NULL, width, height, image->internalFormat, s_gxUploadTexnum, s_gxUploadWrap, qfalse );
+	} else
+#endif
 	Upload32( (unsigned *)pic, image->width, image->height, 
 								image->mipmap,
 								allowPicmip,
@@ -1116,7 +1124,10 @@ static imageExtToLoaderMap_t imageLoaders[ ] =
 	{ "jpeg", R_LoadJPG },
 	{ "png",  R_LoadPNG },
 	{ "pcx",  R_LoadPCX },
-	{ "bmp",  R_LoadBMP }
+	{ "bmp",  R_LoadBMP },
+#ifdef GC_CLASSIC
+	{ "pvr",  R_LoadPVR }
+#endif
 };
 
 static int numImageLoaders = ARRAY_LEN( imageLoaders );
@@ -1215,6 +1226,25 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height )
 }
 
 
+#ifdef GC_CLASSIC
+/* No Dreamcast shader has "nopicmip", so the menu and HUD pictures are known by folder. */
+static qboolean R_Is2DImage( const char *name ) {
+	static const char *dirs[] = { "ui/", "gfx/2d/", "gfx/hud/", "icons/", "menu/", "loading/", "system/" };
+	int i;
+
+	for ( i = 0; i < ARRAY_LEN( dirs ); i++ ) {
+		if ( !Q_stricmpn( name, dirs[i], strlen( dirs[i] ) ) ) {
+			return qtrue;
+		}
+	}
+	/* the player pictures of the menus */
+	return strstr( name, "/icon_" ) || strstr( name, "/splash_" );
+}
+
+/* All 90 splash pictures do not fit in the menu hunk at full size (64 KB each); below this, halve new ones. */
+#define GC_SPLASH_HUNK_LOW (2816 * 1024)
+#endif
+
 /*
 ===============
 R_FindImageFile
@@ -1228,10 +1258,22 @@ image_t	*R_FindImageFile( const char *name, qboolean mipmap, qboolean allowPicmi
 	int		width, height;
 	byte	*pic;
 	long	hash;
+#ifdef GC_CLASSIC
+	qboolean	is2D;
+#endif
 
 	if (!name) {
 		return NULL;
 	}
+
+#ifdef GC_CLASSIC
+	/* A picmip image is stored as CMPR when it is opaque; the bias below keeps its full size. */
+	is2D = R_Is2DImage( name );
+	if ( is2D ) {
+		allowPicmip = qtrue;
+		mipmap = qfalse;
+	}
+#endif
 
 	hash = generateHashValue(name);
 
@@ -1263,9 +1305,20 @@ image_t	*R_FindImageFile( const char *name, qboolean mipmap, qboolean allowPicmi
 	/* Decode JPGs at the uploaded size: picmip shift first, then the size cap (Matt, QGC-47). */
 	r_gcJpgMaxDim = glConfig.maxTextureSize;
 	r_gcJpgPicmipShift = allowPicmip ? r_picmip->integer : 0;
+#ifdef GC_CLASSIC
+	if ( is2D ) {
+		r_gcJpgPicmipShift = r_uiFullScreen->integer && strstr( name, "/splash_" )
+			&& Hunk_MemoryRemaining() < GC_SPLASH_HUNK_LOW ? 1 : 0;
+	}
+	r_gcPvrFile = NULL;
+	r_gcPvrAllowDirect = is2D && !r_greyscale->value;
+#endif
 	r_gcJpgShift = 0;
 	gc_imageName = name;
 	R_LoadImage( name, &pic, &width, &height );
+#ifdef GC_CLASSIC
+	r_gcPvrAllowDirect = qfalse;
+#endif
 	gc_imageName = NULL;
 	r_gcJpgMaxDim = 0;
 	r_gcJpgPicmipShift = 0;
@@ -1274,8 +1327,20 @@ image_t	*R_FindImageFile( const char *name, qboolean mipmap, qboolean allowPicmi
 	}
 
 	r_gcPicmipBias = allowPicmip ? r_gcJpgShift : 0;
+#ifdef GC_CLASSIC
+	if ( is2D ) {
+		r_gcPicmipBias = r_picmip->integer;
+	}
+#endif
 	image = R_CreateImage( ( char * ) name, pic, width, height, mipmap, allowPicmip, glWrapClampMode );
 	r_gcPicmipBias = 0;
+#ifdef GC_CLASSIC
+	if ( r_gcPvrFile ) {
+		ri.FS_FreeFile( r_gcPvrFile );
+		r_gcPvrFile = NULL;
+		return image;
+	}
+#endif
 	R_IMAGE_FREE( pic );
 	return image;
 #else

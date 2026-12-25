@@ -804,7 +804,11 @@ qboolean CL_GameCommand( void ) {
 		return qfalse;
 	}
 
+#ifdef GC_CLASSIC
+	return VM_Call( cgvm, CG_CONSOLE_COMMAND, 0 );
+#else
 	return VM_Call( cgvm, CG_CONSOLE_COMMAND );
+#endif
 }
 
 
@@ -815,7 +819,12 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
+#ifdef GC_CLASSIC
+	/* Local view 0, and -1 because no split-screen player has the menu open. */
+	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying, 0, -1 );
+#else
 	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying );
+#endif
 	VM_Debug( 0 );
 }
 

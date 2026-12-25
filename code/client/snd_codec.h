@@ -95,4 +95,8 @@ void S_OGG_CodecCloseStream(snd_stream_t *stream);
 int S_OGG_CodecReadStream(snd_stream_t *stream, int bytes, void *buffer);
 #endif // USE_CODEC_VORBIS
 
+#ifdef GC_CLASSIC
+extern snd_codec_t adp_codec;
+#endif
+
 #endif // !_SND_CODEC_H_

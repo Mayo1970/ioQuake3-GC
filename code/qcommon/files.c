@@ -3463,6 +3463,11 @@ static void FS_CheckPak0( void )
 	qboolean founddemo = qfalse;
 	unsigned int foundPak = 0, foundTA = 0;
 
+#ifdef GC_CLASSIC
+	/* The converter writes the Dreamcast pak0.pk3, so there is no id checksum to compare. */
+	return;
+#endif
+
 	for( path = fs_searchpaths; path; path = path->next )
 	{
 		const char* pakBasename = path->pack->pakBasename;

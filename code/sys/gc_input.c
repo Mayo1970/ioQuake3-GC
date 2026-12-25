@@ -35,6 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
 #include "../client/keys.h"
+#ifdef GC_CLASSIC
+/* client.h cannot be included here: it clashes with keys.h. */
+extern cvar_t *j_forward, *j_side, *j_pitch, *j_yaw;
+extern cvar_t *j_forward_axis, *j_side_axis, *j_pitch_axis, *j_yaw_axis;
+#endif
 
 extern int Key_GetCatcher( void );
 
@@ -55,6 +60,37 @@ extern int Key_GetCatcher( void );
 
 #define GC_SYNTH_LTRIG			0x40000000u
 #define GC_SYNTH_RTRIG			0x80000000u
+
+#ifdef GC_CLASSIC
+/* The Dreamcast menus read the gamepad keys, not the joystick keys. */
+#define GC_KEY_A				K_PAD0_A
+#define GC_KEY_B				K_PAD0_B
+#define GC_KEY_X				K_PAD0_X
+#define GC_KEY_Y				K_PAD0_Y
+#define GC_KEY_Z				K_PAD0_RIGHTSHOULDER
+#define GC_KEY_START			K_PAD0_START
+#define GC_KEY_L				K_PAD0_LEFTTRIGGER
+#define GC_KEY_R				K_PAD0_RIGHTTRIGGER
+#define GC_KEY_UP				K_PAD0_DPAD_UP
+#define GC_KEY_DOWN				K_PAD0_DPAD_DOWN
+#define GC_KEY_LEFT				K_PAD0_DPAD_LEFT
+#define GC_KEY_RIGHT			K_PAD0_DPAD_RIGHT
+#define GC_STICK_KEY_LEVEL		50
+#define GC_STICK_KEY_RELEASE	35
+#else
+#define GC_KEY_A				K_JOY1
+#define GC_KEY_B				K_JOY2
+#define GC_KEY_X				K_JOY3
+#define GC_KEY_Y				K_JOY4
+#define GC_KEY_Z				K_JOY5
+#define GC_KEY_START			K_JOY6
+#define GC_KEY_L				K_JOY7
+#define GC_KEY_R				K_JOY8
+#define GC_KEY_UP				K_UPARROW
+#define GC_KEY_DOWN				K_DOWNARROW
+#define GC_KEY_LEFT				K_LEFTARROW
+#define GC_KEY_RIGHT			K_RIGHTARROW
+#endif
 
 typedef enum {
 	GC_MODE_GAME,
@@ -128,6 +164,7 @@ static u32 GC_ReadMask( int chan )
 	return mask;
 }
 
+#ifndef GC_CLASSIC
 static short GC_FilterAxis( s8 raw, int deadzone )
 {
 	int v = (int)raw;
@@ -143,6 +180,7 @@ static short GC_FilterAxis( s8 raw, int deadzone )
 	}
 	return (short)( v * GC_AXIS_SCALE );
 }
+#endif
 
 static void GC_SetAxis( int axis, short value )
 {
@@ -152,6 +190,77 @@ static void GC_SetAxis( int axis, short value )
 	}
 }
 
+#ifdef GC_CLASSIC
+/* A stick direction with a move or look command drives that axis; qfalse = send it as a key. */
+static qboolean GC_AnalogBind( int key, int amount, int *axes )
+{
+	const struct { const char *command; cvar_t *axis, *scale; int sign; } analog[] = {
+		{ "+forward", j_forward_axis, j_forward, 1 }, { "+back", j_forward_axis, j_forward, -1 },
+		{ "+moveright", j_side_axis, j_side, 1 }, { "+moveleft", j_side_axis, j_side, -1 },
+		{ "+lookdown", j_pitch_axis, j_pitch, 1 }, { "+lookup", j_pitch_axis, j_pitch, -1 },
+		{ "+left", j_yaw_axis, j_yaw, 1 }, { "+right", j_yaw_axis, j_yaw, -1 }
+	};
+	const char *bind = Key_GetBinding( key );
+	int i;
+
+	for ( i = 0; bind && i < (int)ARRAY_LEN( analog ); i++ ) {
+		/* The menus can bind any axis, but s_old_axis holds only the ones of this pad. */
+		if ( !Q_stricmp( bind, analog[i].command ) && analog[i].axis->integer < GC_AXIS_COUNT ) {
+			axes[analog[i].axis->integer] += amount * analog[i].sign * ( analog[i].scale->value < 0.0f ? -1 : 1 );
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/* Ramps from 0 at the edge of the dead zone to 100 at full range. */
+static int GC_StickPercent( int raw, int deadzone, int max )
+{
+	int size = abs( raw );
+
+	if ( size <= deadzone ) {
+		return 0;
+	}
+	size = ( size - deadzone ) * 100 / ( max - deadzone );
+	if ( size > 100 ) {
+		size = 100;
+	}
+	return raw < 0 ? -size : size;
+}
+
+static void GC_ClassicSticks( int chan, qboolean inGame )
+{
+	const struct { int value, negKey, posKey; } sticks[] = {
+		{ GC_StickPercent( PAD_StickX( chan ), GC_STICK_DEADZONE, GC_STICK_MAX ), K_PAD0_LEFTSTICK_LEFT, K_PAD0_LEFTSTICK_RIGHT },
+		{ GC_StickPercent( -PAD_StickY( chan ), GC_STICK_DEADZONE, GC_STICK_MAX ), K_PAD0_LEFTSTICK_UP, K_PAD0_LEFTSTICK_DOWN },
+		{ GC_StickPercent( PAD_SubStickX( chan ), GC_STICK_DEADZONE, GC_CSTICK_MAX ), K_PAD0_RIGHTSTICK_LEFT, K_PAD0_RIGHTSTICK_RIGHT },
+		{ GC_StickPercent( -PAD_SubStickY( chan ), GC_STICK_DEADZONE, GC_CSTICK_MAX ), K_PAD0_RIGHTSTICK_UP, K_PAD0_RIGHTSTICK_DOWN }
+	};
+	int axes[GC_AXIS_COUNT] = { 0 };
+	int i;
+
+	for ( i = 0; i < (int)ARRAY_LEN( sticks ); i++ ) {
+		int amount = abs( sticks[i].value );
+		int key = sticks[i].value < 0 ? sticks[i].negKey : sticks[i].posKey;
+
+		InjectKey( key == sticks[i].posKey ? sticks[i].negKey : sticks[i].posKey, qfalse );
+		if ( amount && inGame && GC_AnalogBind( key, amount, axes ) ) {
+			amount = 0;
+		}
+		InjectKey( key, amount > ( s_key_held[key] ? GC_STICK_KEY_RELEASE : GC_STICK_KEY_LEVEL ) ? qtrue : qfalse );
+	}
+
+	for ( i = 0; i < GC_AXIS_COUNT; i++ ) {
+		int value = axes[i] * 32767 / 100;
+
+		/* A map change clears the axes in the engine, so a held stick is sent every frame. */
+		if ( value ) {
+			s_old_axis[i] = 0;
+		}
+		GC_SetAxis( i, (short)( value > 32767 ? 32767 : value < -32767 ? -32767 : value ) );
+	}
+}
+#else
 static void GC_InjectCursorStick( s8 x, s8 y, int max, int deadzone,
 	float *ax, float *ay )
 {
@@ -196,6 +305,8 @@ static void GC_InjectCursorStick( s8 x, s8 y, int max, int deadzone,
 	}
 }
 
+#endif
+
 static qboolean s_aim_combo_held;
 
 static qboolean GC_AimAssistCombo( qboolean left, qboolean right )
@@ -235,8 +346,10 @@ static void GC_GameFrame( int chan, u32 eff )
 	qboolean a_press = ( a && !s_prev_a ) ? qtrue : qfalse;
 	qboolean y_press = ( y && !s_prev_y ) ? qtrue : qfalse;
 	qboolean start_press = ( start && !s_prev_start ) ? qtrue : qfalse;
+#ifndef GC_CLASSIC
 	char *start_bind;
 	int start_key;
+#endif
 
 	/* Combos need a press that starts while Z is already held. */
 	if ( !z ) {
@@ -265,16 +378,21 @@ static void GC_GameFrame( int chan, u32 eff )
 		s_latch_start = qfalse;
 	}
 
-	InjectKey( K_JOY1, ( a && !s_latch_a ) ? qtrue : qfalse );
-	InjectKey( K_JOY2, ( eff & PAD_BUTTON_B ) ? qtrue : qfalse );
-	InjectKey( K_JOY3, ( eff & PAD_BUTTON_X ) ? qtrue : qfalse );
-	InjectKey( K_JOY4, ( y && !s_latch_y ) ? qtrue : qfalse );
-	InjectKey( K_JOY5, ( z && !s_combo_hold ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_A, ( a && !s_latch_a ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_B, ( eff & PAD_BUTTON_B ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_X, ( eff & PAD_BUTTON_X ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Y, ( y && !s_latch_y ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Z, ( z && !s_combo_hold ) ? qtrue : qfalse );
 
+#ifdef GC_CLASSIC
+	/* Without a command on START, the engine opens the in-game menu. */
+	InjectKey( GC_KEY_START, ( start && !s_latch_start ) ? qtrue : qfalse );
+#else
 	/* Unbound Start falls back to Escape so it can still leave menus. */
 	start_bind = Key_GetBinding( K_JOY6 );
 	start_key = ( start_bind && start_bind[0] ) ? K_JOY6 : K_ESCAPE;
 	InjectKey( start_key, ( start && !s_latch_start ) ? qtrue : qfalse );
+#endif
 
 	{
 		qboolean left = ( eff & ( PAD_TRIGGER_L | GC_SYNTH_LTRIG ) ) ? qtrue : qfalse;
@@ -283,15 +401,18 @@ static void GC_GameFrame( int chan, u32 eff )
 		if ( GC_AimAssistCombo( left, right ) ) {
 			left = right = qfalse;
 		}
-		InjectKey( K_JOY7, left );
-		InjectKey( K_JOY8, right );
+		InjectKey( GC_KEY_L, left );
+		InjectKey( GC_KEY_R, right );
 	}
 
-	InjectKey( K_UPARROW, ( eff & PAD_BUTTON_UP ) ? qtrue : qfalse );
-	InjectKey( K_DOWNARROW, ( eff & PAD_BUTTON_DOWN ) ? qtrue : qfalse );
-	InjectKey( K_LEFTARROW, ( eff & PAD_BUTTON_LEFT ) ? qtrue : qfalse );
-	InjectKey( K_RIGHTARROW, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_UP, ( eff & PAD_BUTTON_UP ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_DOWN, ( eff & PAD_BUTTON_DOWN ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_LEFT, ( eff & PAD_BUTTON_LEFT ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_RIGHT, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
 
+#ifdef GC_CLASSIC
+	GC_ClassicSticks( chan, qtrue );
+#else
 	GC_SetAxis( GC_AXIS_SIDE,
 		GC_FilterAxis( PAD_StickX( chan ), GC_STICK_DEADZONE ) );
 	GC_SetAxis( GC_AXIS_FORWARD,
@@ -300,6 +421,7 @@ static void GC_GameFrame( int chan, u32 eff )
 		GC_FilterAxis( PAD_SubStickX( chan ), GC_CSTICK_DEADZONE ) );
 	GC_SetAxis( GC_AXIS_PITCH,
 		(short)-GC_FilterAxis( PAD_SubStickY( chan ), GC_CSTICK_DEADZONE ) );
+#endif
 
 	s_prev_a = a;
 	s_prev_y = y;
@@ -355,6 +477,26 @@ static void GC_MessageFrame( u32 eff )
 	InjectKey( K_RIGHTARROW, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
 }
 
+#ifdef GC_CLASSIC
+static void GC_MenuFrame( int chan, u32 raw )
+{
+	u32 eff = raw & ~s_suppress;
+
+	InjectKey( GC_KEY_A, ( eff & PAD_BUTTON_A ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_B, ( eff & PAD_BUTTON_B ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_X, ( eff & PAD_BUTTON_X ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Y, ( eff & PAD_BUTTON_Y ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Z, ( eff & PAD_TRIGGER_Z ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_START, ( eff & PAD_BUTTON_START ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_L, ( eff & ( PAD_TRIGGER_L | GC_SYNTH_LTRIG ) ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_R, ( eff & ( PAD_TRIGGER_R | GC_SYNTH_RTRIG ) ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_UP, ( eff & PAD_BUTTON_UP ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_DOWN, ( eff & PAD_BUTTON_DOWN ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_LEFT, ( eff & PAD_BUTTON_LEFT ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_RIGHT, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
+	GC_ClassicSticks( chan, qfalse );
+}
+#else
 static void GC_MenuFrame( int chan, u32 raw )
 {
 	u32 eff = raw & ~s_suppress;
@@ -411,6 +553,7 @@ static void GC_MenuFrame( int chan, u32 raw )
 	GC_InjectCursorStick( PAD_SubStickX( chan ), PAD_SubStickY( chan ),
 		GC_CSTICK_MAX, GC_CSTICK_DEADZONE, &s_accum_cx, &s_accum_cy );
 }
+#endif
 
 static gc_mode_t GC_CurrentMode( void )
 {
@@ -434,6 +577,17 @@ void IN_Init( void )
 		int key;
 		const char *cmd;
 	} default_binds[] = {
+#ifdef GC_CLASSIC
+		{ K_PAD0_LEFTSTICK_UP, "+forward" }, { K_PAD0_LEFTSTICK_DOWN, "+back" },
+		{ K_PAD0_LEFTSTICK_LEFT, "+moveleft" }, { K_PAD0_LEFTSTICK_RIGHT, "+moveright" },
+		{ K_PAD0_RIGHTSTICK_UP, "+lookup" }, { K_PAD0_RIGHTSTICK_DOWN, "+lookdown" },
+		{ K_PAD0_RIGHTSTICK_LEFT, "+left" }, { K_PAD0_RIGHTSTICK_RIGHT, "+right" },
+		{ K_PAD0_A, "+moveup" }, { K_PAD0_B, "+movedown" },
+		{ K_PAD0_X, "weapnext" }, { K_PAD0_Y, "weapprev" },
+		{ K_PAD0_RIGHTSHOULDER, "+button2" }, { K_PAD0_LEFTTRIGGER, "+zoom" },
+		{ K_PAD0_RIGHTTRIGGER, "+attack" }, { K_PAD0_DPAD_UP, "+scores" },
+		{ K_PAD0_DPAD_LEFT, "+moveleft" }, { K_PAD0_DPAD_RIGHT, "+moveright" }
+#else
 		{ K_JOY1, "+moveup" },
 		{ K_JOY2, "+movedown" },
 		{ K_JOY3, "weapnext" },
@@ -442,8 +596,21 @@ void IN_Init( void )
 		{ K_JOY6, "togglemenu" },
 		{ K_JOY7, "+zoom" },
 		{ K_JOY8, "+attack" }
+#endif
 	};
 	int i;
+#ifdef GC_CLASSIC
+	qboolean bound = qfalse;
+
+	/* The menu can clear a key, so the defaults apply only when no pad key has a command. */
+	for ( i = K_PAD0_A; i <= K_PAD0_TOUCHPAD; i++ ) {
+		char *bind = Key_GetBinding( i );
+
+		if ( bind && bind[0] ) {
+			bound = qtrue;
+		}
+	}
+#endif
 
 	for ( i = 0; i < MAX_KEYS; i++ ) {
 		s_key_held[i] = qfalse;
@@ -465,13 +632,20 @@ void IN_Init( void )
 	for ( i = 0; i < (int)( sizeof( default_binds ) / sizeof( default_binds[0] ) ); i++ ) {
 		char *bind = Key_GetBinding( default_binds[i].key );
 
+#ifdef GC_CLASSIC
+		if ( bound ) {
+			break;
+		}
+#endif
 		if ( !bind || !bind[0] ) {
 			Key_SetBinding( default_binds[i].key, default_binds[i].cmd );
 		}
 	}
 
+#ifndef GC_CLASSIC
 	Cvar_Set( "j_pitch", "0.002" );
 	Cvar_Set( "j_yaw", "-0.002" );
+#endif
 
 	Com_Printf( "GC pad: input ready\n" );
 }
@@ -496,6 +670,9 @@ void IN_Frame( void )
 			Com_Printf( "GC pad: port %d unplugged\n", s_active_chan + 1 );
 			ReleaseAll();
 			s_active_chan = -1;
+#ifdef GC_CLASSIC
+			Cvar_Set( "in_numGamepads", "0" );
+#endif
 			s_unplug_scans = 0;
 		}
 	}
@@ -512,6 +689,9 @@ void IN_Frame( void )
 		s_active_chan = chan;
 		s_unplug_scans = 0;
 		Com_Printf( "GC pad: port %d active\n", chan + 1 );
+#ifdef GC_CLASSIC
+		Cvar_Set( "in_numGamepads", "1" );
+#endif
 	}
 
 	raw = GC_ReadMask( s_active_chan );
