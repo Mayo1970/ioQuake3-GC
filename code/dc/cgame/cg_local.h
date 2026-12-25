@@ -43,7 +43,12 @@ extern cgs_t cgs;
 // ioq3 sends each player its own snapshots, so each view needs its own entities.
 extern int dc_view;
 extern int dc_viewClient[MAX_SPLIT];
+#ifdef GC_CLASSIC
+// Views 2-4 come from the hunk, so that a game with one player does not pay for them.
+extern centity_t *dc_viewEntities[MAX_VIEWS];
+#else
 extern centity_t dc_viewEntities[MAX_VIEWS][MAX_GENTITIES];
+#endif
 #define cg_entities dc_viewEntities[dc_view]
 extern weaponInfo_t cg_weapons[MAX_WEAPONS];
 extern itemInfo_t cg_items[MAX_ITEMS];

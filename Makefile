@@ -119,6 +119,7 @@ UI_INC		:=	-I$(REPO_ROOT)/code/q3_ui
 
 ifeq ($(FLAVOR),classic)
 CLIENT_OBJ	+=	code/client/snd_codec_adp.o
+CLIENT_OBJ	+=	code/client/cl_split.o
 QCOMMON_OBJ	+=	code/qcommon/proto43.o
 RENDERER_OBJ	+=	code/renderer/tr_image_pvr.o
 

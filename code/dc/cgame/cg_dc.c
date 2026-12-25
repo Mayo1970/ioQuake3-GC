@@ -1,14 +1,23 @@
 // Connects the Dreamcast cgame to the ioq3 module interface; the console called the engine directly.
 #include "cg_local.h"
 
+#ifdef GC_CLASSIC
+#define DC_POOL_SIZE PAD(sizeof(cg_t), 16)
+#else
 #define DC_POOL_SIZE (MAX_VIEWS * PAD(sizeof(cg_t), 16))
+#endif
 #define DC_MAX_CVARS 48
 #define LOADING_STEPS 14.0f
 
 dcClient_t dc_cl;
 cg_t *g_client;
 cgs_t cgs;
+#ifdef GC_CLASSIC
+static centity_t firstEntities[MAX_GENTITIES];
+centity_t *dc_viewEntities[MAX_VIEWS];
+#else
 centity_t dc_viewEntities[MAX_VIEWS][MAX_GENTITIES];
+#endif
 int dc_view;
 int dc_viewClient[MAX_SPLIT];
 weaponInfo_t cg_weapons[MAX_WEAPONS];
@@ -78,6 +87,11 @@ void *DC_Alloc(int size)
 
     size = PAD(size, 16);
     if (poolUsed + size > DC_POOL_SIZE) {
+#ifdef GC_CLASSIC
+        if (dc_cl.splitScreen) {
+            return Hunk_Alloc(size, h_low);
+        }
+#endif
         Com_Error(ERR_DROP, "DC_Alloc: out of memory");
     }
     p = (byte *)pool + poolUsed;
@@ -360,6 +374,12 @@ static void InitClient(int serverMessageNum, int serverCommandSequence)
     dc_cl.gameState = splitState;
     RegisterCvars();
     DC_InitDraw(&glconfig);
+#ifdef GC_CLASSIC
+    dc_viewEntities[0] = firstEntities;
+    for (i = 1; i < numSplit; i++) {
+        dc_viewEntities[i] = Hunk_Alloc(sizeof(firstEntities), h_low);
+    }
+#endif
     CG_Init();
     for (i = 0; i < numSplit; i++) {
         fn_8c040e78(dc_viewClient[i], split[i].messageNum, split[i].commandSequence);

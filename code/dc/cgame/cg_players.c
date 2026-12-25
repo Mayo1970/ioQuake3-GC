@@ -554,7 +554,7 @@ void CG_NewClientInfo(int clientNum)
     newInfo.infoValid = qtrue;
     *ci = newInfo;
 
-    for (i = 0; i < MAX_VIEWS * MAX_GENTITIES; i++) {
+    for (i = 0; i < DC_NUM_VIEWS * MAX_GENTITIES; i++) {
         centity_t *cent = &dc_viewEntities[i / MAX_GENTITIES][i % MAX_GENTITIES];
 
         if (cent->currentState.clientNum == clientNum && cent->currentState.eType == ET_PLAYER) {

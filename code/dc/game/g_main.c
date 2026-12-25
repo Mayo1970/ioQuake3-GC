@@ -1,5 +1,6 @@
 /* g_main.c; the DC build keeps cvar pointers, has no log file and no bot interbreeding. */
 #include "g_local.h"
+#include "../shared/dc_info.h"
 
 
 typedef struct {
@@ -500,6 +501,48 @@ void BeginIntermission(void) {
     trap_SetConfigstring(CS_INTERMISSION, "2");
 }
 
+#ifdef HW_DOL
+/* The DC server asks the arena menu for this, but a map load clears the menu's list here. */
+static char *NextArena(char *map) {
+    static char *types[] = {"ffa", "tourney", "single", "team", "ctf"};
+    char info[MAX_INFO_STRING];
+    char *type, *name, *first;
+    int i, locals;
+    qboolean found;
+
+    if (g_gametype.integer < 0 || g_gametype.integer >= ARRAY_LEN(types)) {
+        return map;
+    }
+    locals = 0;
+    for (i = 0; i < g_maxclients.integer; i++) {
+        if (level.clients[i].pers.connected == CON_CONNECTED && !(g_entities[i].r.svFlags & SVF_BOT)) {
+            trap_GetUserinfo(i, info, sizeof(info));
+            locals += !strcmp(Info_ValueForKey(info, "ip"), "localhost");
+        }
+    }
+    first = NULL;
+    found = qfalse;
+    for (i = 0; i < DC_NUM_ARENAS; i++) {
+        type = Info_ValueForKey(dc_arenaInfos[i], "type");
+        if (!strstr(type, types[g_gametype.integer])) {
+            continue;
+        }
+        if (locals > 1 ? !strstr(type, locals == 2 ? "ss2" : "ss4") : strstr(type, "ss2") && !strstr(type, "ss4")) {
+            continue;
+        }
+        name = Info_ValueForKey(dc_arenaInfos[i], "map");
+        if (found) {
+            return name;
+        }
+        if (!first) {
+            first = dc_arenaInfos[i];
+        }
+        found = !Q_stricmp(name, map);
+    }
+    return found ? Info_ValueForKey(first, "map") : map;
+}
+#endif
+
 void ExitLevel(void) {
     int i;
     char *nextmap;
@@ -517,6 +560,13 @@ void ExitLevel(void) {
     level.changemap = NULL;
     level.intermissiontime = 0;
     nextmap = Cvar_VariableString("nextmap");
+#ifdef HW_DOL
+    if (!Q_stricmp(nextmap, Cvar_VariableString("mapname")) && trap_Cvar_VariableIntegerValue("sv_cyclemap")) {
+        nextmap = NextArena(nextmap);
+    }
+    /* Cvar_VariableString has two buffers only, and the compare below needs one more. */
+    nextmap = va("%s", nextmap);
+#endif
     if (!Q_stricmp(nextmap, Cvar_VariableString("mapname"))) {
         Cbuf_AddText("map_restart\n");
         level.restarted = qtrue;

@@ -268,15 +268,25 @@ static qboolean IsSplit(void)
     return trap_Cvar_VariableValue("cl_localClients") > 1;
 }
 
-qboolean DC_CanSplit(void)
+// The device menu has room for four devices. With four gamepads, the keyboard goes with the first one.
+static qboolean ShowKeyboard(void)
 {
-    return NumPads() > 0;
+#ifdef HW_DOL
+    // The GameCube has no keyboard, and the menu would wait for its player.
+    return qfalse;
+#else
+    return NumPads() < MAX_DEVICES - 1;
+#endif
 }
 
-// The device menu has room for four devices. With four gamepads, the keyboard goes with the first one.
+qboolean DC_CanSplit(void)
+{
+    return NumPads() + ShowKeyboard() > 1;
+}
+
 int DC_DeviceType(int device)
 {
-    if (NumPads() < MAX_DEVICES - 1) {
+    if (ShowKeyboard()) {
         if (!device) {
             return 2;
         }
@@ -304,7 +314,7 @@ void DC_ResetDevices(int player, qboolean save)
 
 void DC_SetDevicePlayer(int device, int player, qboolean save)
 {
-    if (NumPads() == MAX_DEVICES - 1) {
+    if (!ShowKeyboard()) {
         if (!device) {
             SetPort(0, player, save);
         }

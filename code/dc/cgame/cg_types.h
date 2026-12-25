@@ -1,9 +1,11 @@
 #define MAX_SPLIT 4
 // Views that have their own entity tables: about 0.9 MB for each one.
 #ifdef GC_CLASSIC
-#define MAX_VIEWS 1
+#define MAX_VIEWS GC_LOCAL_PLAYERS
+#define DC_NUM_VIEWS dc_cl.numLocalClients
 #else
 #define MAX_VIEWS MAX_SPLIT
+#define DC_NUM_VIEWS MAX_VIEWS
 #endif
 #define LEF_PUFF_DONT_SCALE 1
 #define GIB_VELOCITY 250

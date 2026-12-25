@@ -1860,6 +1860,13 @@ void Com_InitHunkMemory( void ) {
 		int freeBytes = (int)SYS_GetArena1Size() - GC_HUNK_RESERVE - GC_HUNK_SLACK;
 		int fitMegs = freeBytes > 0 ? freeBytes / ( 1024 * 1024 ) : 0;
 
+#ifdef GC_CLASSIC
+		// split screen needs the part of a megabyte that is left
+		if ( s_hunkTotal > freeBytes && fitMegs >= nMinAlloc ) {
+			s_hunkTotal = freeBytes & ~0xffff;
+			Com_Printf( "com_hunkMegs %i does not fit in free memory, allocating %i KB.\n", cv->integer, s_hunkTotal / 1024 );
+		} else
+#endif
 		if ( s_hunkTotal > fitMegs * 1024 * 1024 ) {
 			if ( fitMegs < nMinAlloc ) {
 				Com_Error( ERR_FATAL, "com_hunkMegs: only %i megs fit in free memory, minimum is %i", fitMegs, nMinAlloc );

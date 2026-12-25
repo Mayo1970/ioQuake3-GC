@@ -99,30 +99,46 @@ typedef enum {
 	GC_MODE_MESSAGE
 } gc_mode_t;
 
-static qboolean	s_key_held[MAX_KEYS];
-static int		s_active_chan = -1;
-static int		s_unplug_scans;
-static gc_mode_t s_mode;
-static qboolean	s_mode_valid;
-static u32		s_suppress;
-static short	s_old_axis[GC_AXIS_COUNT];
+#ifdef USE_SPLITSCREEN
+#define GC_MAX_PADS		PAD_CHANMAX
+#define GC_PadKey( key )	( (key) >= K_PAD0_A && (key) <= K_PAD0_TOUCHPAD ? PAD_KEY( key, (int)( s_pad - s_pads ) ) : (key) )
+#define GC_PadAxis( axis )	( (axis) + (int)( s_pad - s_pads ) * MAX_JOYSTICK_AXIS )
+#else
+#define GC_MAX_PADS		1
+#define GC_PadKey( key )	(key)
+#define GC_PadAxis( axis )	(axis)
+#endif
+
+typedef struct {
+	int			chan;
+	qboolean	key_held[MAX_KEYS];
+	gc_mode_t	mode;
+	qboolean	mode_valid;
+	u32			suppress;
+	short		old_axis[GC_AXIS_COUNT];
+	qboolean	combo_hold, aim_combo_held;
+	qboolean	latch_a, latch_y, latch_start;
+	qboolean	prev_a, prev_y, prev_start;
+} gc_pad_t;
+
+static gc_pad_t	s_pads[GC_MAX_PADS];
+static gc_pad_t	*s_pad = s_pads;	/* the pad that the functions below work on */
+static qboolean	s_connected[PAD_CHANMAX];
+static int		s_unplug_scans[PAD_CHANMAX];
 static float	s_accum_x, s_accum_y, s_accum_cx, s_accum_cy;
 static qboolean	s_raw;
 static qboolean	s_raw_used;
-static qboolean	s_combo_hold;
-static qboolean	s_latch_a, s_latch_y, s_latch_start;
-static qboolean	s_prev_a, s_prev_y, s_prev_start;
 
 static void InjectKey( int q3key, qboolean down )
 {
 	if ( q3key < 0 || q3key >= MAX_KEYS ) {
 		return;
 	}
-	if ( s_key_held[q3key] == down ) {
+	if ( s_pad->key_held[q3key] == down ) {
 		return;
 	}
-	s_key_held[q3key] = down;
-	Com_QueueEvent( 0, SE_KEY, q3key, down, 0, NULL );
+	s_pad->key_held[q3key] = down;
+	Com_QueueEvent( 0, SE_KEY, GC_PadKey( q3key ), down, 0, NULL );
 }
 
 static void ReleaseAll( void )
@@ -130,25 +146,25 @@ static void ReleaseAll( void )
 	int i;
 
 	for ( i = 0; i < MAX_KEYS; i++ ) {
-		if ( s_key_held[i] ) {
-			s_key_held[i] = qfalse;
-			Com_QueueEvent( 0, SE_KEY, i, qfalse, 0, NULL );
+		if ( s_pad->key_held[i] ) {
+			s_pad->key_held[i] = qfalse;
+			Com_QueueEvent( 0, SE_KEY, GC_PadKey( i ), qfalse, 0, NULL );
 		}
 	}
 
-	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_AXIS_SIDE, 0, 0, NULL );
-	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_AXIS_FORWARD, 0, 0, NULL );
-	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_AXIS_PITCH, 0, 0, NULL );
-	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_AXIS_YAW, 0, 0, NULL );
-	memset( s_old_axis, 0, sizeof( s_old_axis ) );
+	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_PadAxis( GC_AXIS_SIDE ), 0, 0, NULL );
+	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_PadAxis( GC_AXIS_FORWARD ), 0, 0, NULL );
+	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_PadAxis( GC_AXIS_PITCH ), 0, 0, NULL );
+	Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_PadAxis( GC_AXIS_YAW ), 0, 0, NULL );
+	memset( s_pad->old_axis, 0, sizeof( s_pad->old_axis ) );
 
 	s_accum_x = s_accum_y = s_accum_cx = s_accum_cy = 0.0f;
-	s_suppress = 0;
+	s_pad->suppress = 0;
 	s_raw = qfalse;
 	s_raw_used = qtrue;
-	s_combo_hold = qfalse;
-	s_latch_a = s_latch_y = s_latch_start = qfalse;
-	s_prev_a = s_prev_y = s_prev_start = qfalse;
+	s_pad->combo_hold = qfalse;
+	s_pad->latch_a = s_pad->latch_y = s_pad->latch_start = qfalse;
+	s_pad->prev_a = s_pad->prev_y = s_pad->prev_start = qfalse;
 }
 
 static u32 GC_ReadMask( int chan )
@@ -184,9 +200,9 @@ static short GC_FilterAxis( s8 raw, int deadzone )
 
 static void GC_SetAxis( int axis, short value )
 {
-	if ( s_old_axis[axis] != value ) {
-		Com_QueueEvent( 0, SE_JOYSTICK_AXIS, axis, value, 0, NULL );
-		s_old_axis[axis] = value;
+	if ( s_pad->old_axis[axis] != value ) {
+		Com_QueueEvent( 0, SE_JOYSTICK_AXIS, GC_PadAxis( axis ), value, 0, NULL );
+		s_pad->old_axis[axis] = value;
 	}
 }
 
@@ -200,11 +216,11 @@ static qboolean GC_AnalogBind( int key, int amount, int *axes )
 		{ "+lookdown", j_pitch_axis, j_pitch, 1 }, { "+lookup", j_pitch_axis, j_pitch, -1 },
 		{ "+left", j_yaw_axis, j_yaw, 1 }, { "+right", j_yaw_axis, j_yaw, -1 }
 	};
-	const char *bind = Key_GetBinding( key );
+	const char *bind = Key_GetBinding( GC_PadKey( key ) );
 	int i;
 
 	for ( i = 0; bind && i < (int)ARRAY_LEN( analog ); i++ ) {
-		/* The menus can bind any axis, but s_old_axis holds only the ones of this pad. */
+		/* The menus can bind any axis, but s_pad->old_axis holds only the ones of this pad. */
 		if ( !Q_stricmp( bind, analog[i].command ) && analog[i].axis->integer < GC_AXIS_COUNT ) {
 			axes[analog[i].axis->integer] += amount * analog[i].sign * ( analog[i].scale->value < 0.0f ? -1 : 1 );
 			return qtrue;
@@ -247,7 +263,7 @@ static void GC_ClassicSticks( int chan, qboolean inGame )
 		if ( amount && inGame && GC_AnalogBind( key, amount, axes ) ) {
 			amount = 0;
 		}
-		InjectKey( key, amount > ( s_key_held[key] ? GC_STICK_KEY_RELEASE : GC_STICK_KEY_LEVEL ) ? qtrue : qfalse );
+		InjectKey( key, amount > ( s_pad->key_held[key] ? GC_STICK_KEY_RELEASE : GC_STICK_KEY_LEVEL ) ? qtrue : qfalse );
 	}
 
 	for ( i = 0; i < GC_AXIS_COUNT; i++ ) {
@@ -255,7 +271,7 @@ static void GC_ClassicSticks( int chan, qboolean inGame )
 
 		/* A map change clears the axes in the engine, so a held stick is sent every frame. */
 		if ( value ) {
-			s_old_axis[i] = 0;
+			s_pad->old_axis[i] = 0;
 		}
 		GC_SetAxis( i, (short)( value > 32767 ? 32767 : value < -32767 ? -32767 : value ) );
 	}
@@ -307,18 +323,16 @@ static void GC_InjectCursorStick( s8 x, s8 y, int max, int deadzone,
 
 #endif
 
-static qboolean s_aim_combo_held;
-
 static qboolean GC_AimAssistCombo( qboolean left, qboolean right )
 {
 	static int last_mode = 1;
 	int mode;
 
-	if ( s_aim_combo_held ) {
+	if ( s_pad->aim_combo_held ) {
 		if ( !left && !right ) {
-			s_aim_combo_held = qfalse;
+			s_pad->aim_combo_held = qfalse;
 		}
-		return s_aim_combo_held;
+		return s_pad->aim_combo_held;
 	}
 	if ( !left || !right ) {
 		return qfalse;
@@ -333,7 +347,7 @@ static qboolean GC_AimAssistCombo( qboolean left, qboolean right )
 		Cvar_Set( "cl_aimAssist", va( "%d", last_mode ) );
 		Com_Printf( "ENABLED AIM ASSIST\n" );
 	}
-	s_aim_combo_held = qtrue;
+	s_pad->aim_combo_held = qtrue;
 	return qtrue;
 }
 
@@ -343,9 +357,9 @@ static void GC_GameFrame( int chan, u32 eff )
 	qboolean a = ( eff & PAD_BUTTON_A ) ? qtrue : qfalse;
 	qboolean y = ( eff & PAD_BUTTON_Y ) ? qtrue : qfalse;
 	qboolean start = ( eff & PAD_BUTTON_START ) ? qtrue : qfalse;
-	qboolean a_press = ( a && !s_prev_a ) ? qtrue : qfalse;
-	qboolean y_press = ( y && !s_prev_y ) ? qtrue : qfalse;
-	qboolean start_press = ( start && !s_prev_start ) ? qtrue : qfalse;
+	qboolean a_press = ( a && !s_pad->prev_a ) ? qtrue : qfalse;
+	qboolean y_press = ( y && !s_pad->prev_y ) ? qtrue : qfalse;
+	qboolean start_press = ( start && !s_pad->prev_start ) ? qtrue : qfalse;
 #ifndef GC_CLASSIC
 	char *start_bind;
 	int start_key;
@@ -353,45 +367,45 @@ static void GC_GameFrame( int chan, u32 eff )
 
 	/* Combos need a press that starts while Z is already held. */
 	if ( !z ) {
-		s_combo_hold = qfalse;
+		s_pad->combo_hold = qfalse;
 	} else if ( a_press || y_press || start_press ) {
 		if ( a_press ) {
 			Cbuf_AddText( "messagemode\n" );
-			s_latch_a = qtrue;
+			s_pad->latch_a = qtrue;
 		} else if ( y_press ) {
 			Cbuf_AddText( "toggleconsole\n" );
-			s_latch_y = qtrue;
+			s_pad->latch_y = qtrue;
 		} else {
 			Cbuf_AddText( "quit\n" );
-			s_latch_start = qtrue;
+			s_pad->latch_start = qtrue;
 		}
-		s_combo_hold = qtrue;
+		s_pad->combo_hold = qtrue;
 	}
 
 	if ( !a ) {
-		s_latch_a = qfalse;
+		s_pad->latch_a = qfalse;
 	}
 	if ( !y ) {
-		s_latch_y = qfalse;
+		s_pad->latch_y = qfalse;
 	}
 	if ( !start ) {
-		s_latch_start = qfalse;
+		s_pad->latch_start = qfalse;
 	}
 
-	InjectKey( GC_KEY_A, ( a && !s_latch_a ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_A, ( a && !s_pad->latch_a ) ? qtrue : qfalse );
 	InjectKey( GC_KEY_B, ( eff & PAD_BUTTON_B ) ? qtrue : qfalse );
 	InjectKey( GC_KEY_X, ( eff & PAD_BUTTON_X ) ? qtrue : qfalse );
-	InjectKey( GC_KEY_Y, ( y && !s_latch_y ) ? qtrue : qfalse );
-	InjectKey( GC_KEY_Z, ( z && !s_combo_hold ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Y, ( y && !s_pad->latch_y ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_Z, ( z && !s_pad->combo_hold ) ? qtrue : qfalse );
 
 #ifdef GC_CLASSIC
 	/* Without a command on START, the engine opens the in-game menu. */
-	InjectKey( GC_KEY_START, ( start && !s_latch_start ) ? qtrue : qfalse );
+	InjectKey( GC_KEY_START, ( start && !s_pad->latch_start ) ? qtrue : qfalse );
 #else
 	/* Unbound Start falls back to Escape so it can still leave menus. */
 	start_bind = Key_GetBinding( K_JOY6 );
 	start_key = ( start_bind && start_bind[0] ) ? K_JOY6 : K_ESCAPE;
-	InjectKey( start_key, ( start && !s_latch_start ) ? qtrue : qfalse );
+	InjectKey( start_key, ( start && !s_pad->latch_start ) ? qtrue : qfalse );
 #endif
 
 	{
@@ -423,9 +437,9 @@ static void GC_GameFrame( int chan, u32 eff )
 		(short)-GC_FilterAxis( PAD_SubStickY( chan ), GC_CSTICK_DEADZONE ) );
 #endif
 
-	s_prev_a = a;
-	s_prev_y = y;
-	s_prev_start = start;
+	s_pad->prev_a = a;
+	s_pad->prev_y = y;
+	s_pad->prev_start = start;
 }
 
 static void GC_ConsoleFrame( u32 eff )
@@ -433,36 +447,36 @@ static void GC_ConsoleFrame( u32 eff )
 	qboolean z = ( eff & PAD_TRIGGER_Z ) ? qtrue : qfalse;
 	qboolean y = ( eff & PAD_BUTTON_Y ) ? qtrue : qfalse;
 	qboolean start = ( eff & PAD_BUTTON_START ) ? qtrue : qfalse;
-	qboolean y_press = ( y && !s_prev_y ) ? qtrue : qfalse;
-	qboolean start_press = ( start && !s_prev_start ) ? qtrue : qfalse;
+	qboolean y_press = ( y && !s_pad->prev_y ) ? qtrue : qfalse;
+	qboolean start_press = ( start && !s_pad->prev_start ) ? qtrue : qfalse;
 
 	if ( z && y_press ) {
 		Cbuf_AddText( "toggleconsole\n" );
-		s_latch_y = qtrue;
+		s_pad->latch_y = qtrue;
 	}
 	if ( z && start_press ) {
 		Cbuf_AddText( "quit\n" );
-		s_latch_start = qtrue;
+		s_pad->latch_start = qtrue;
 	}
 
 	if ( !y ) {
-		s_latch_y = qfalse;
+		s_pad->latch_y = qfalse;
 	}
 	if ( !start ) {
-		s_latch_start = qfalse;
+		s_pad->latch_start = qfalse;
 	}
 
 	InjectKey( K_ENTER, ( eff & PAD_BUTTON_A ) ? qtrue : qfalse );
 	InjectKey( K_ESCAPE, ( ( eff & PAD_BUTTON_B ) ||
-		( start && !s_latch_start ) ) ? qtrue : qfalse );
+		( start && !s_pad->latch_start ) ) ? qtrue : qfalse );
 
 	InjectKey( K_UPARROW, ( eff & PAD_BUTTON_UP ) ? qtrue : qfalse );
 	InjectKey( K_DOWNARROW, ( eff & PAD_BUTTON_DOWN ) ? qtrue : qfalse );
 	InjectKey( K_LEFTARROW, ( eff & PAD_BUTTON_LEFT ) ? qtrue : qfalse );
 	InjectKey( K_RIGHTARROW, ( eff & PAD_BUTTON_RIGHT ) ? qtrue : qfalse );
 
-	s_prev_y = y;
-	s_prev_start = start;
+	s_pad->prev_y = y;
+	s_pad->prev_start = start;
 }
 
 static void GC_MessageFrame( u32 eff )
@@ -480,7 +494,7 @@ static void GC_MessageFrame( u32 eff )
 #ifdef GC_CLASSIC
 static void GC_MenuFrame( int chan, u32 raw )
 {
-	u32 eff = raw & ~s_suppress;
+	u32 eff = raw & ~s_pad->suppress;
 
 	InjectKey( GC_KEY_A, ( eff & PAD_BUTTON_A ) ? qtrue : qfalse );
 	InjectKey( GC_KEY_B, ( eff & PAD_BUTTON_B ) ? qtrue : qfalse );
@@ -499,7 +513,7 @@ static void GC_MenuFrame( int chan, u32 raw )
 #else
 static void GC_MenuFrame( int chan, u32 raw )
 {
-	u32 eff = raw & ~s_suppress;
+	u32 eff = raw & ~s_pad->suppress;
 	qboolean z = ( eff & PAD_TRIGGER_Z ) ? qtrue : qfalse;
 
 	/* Raw bind layer: Z held emits game JOY codes for the Controls screen. */
@@ -513,8 +527,8 @@ static void GC_MenuFrame( int chan, u32 raw )
 
 		ReleaseAll();
 		s_raw = qfalse;
-		s_suppress = raw & ~(u32)PAD_TRIGGER_Z;
-		eff = raw & ~s_suppress;
+		s_pad->suppress = raw & ~(u32)PAD_TRIGGER_Z;
+		eff = raw & ~s_pad->suppress;
 		if ( tap ) {
 			/* Bind grabbers act on key-down; the immediate up keeps key_held honest. */
 			InjectKey( K_JOY5, qtrue );
@@ -612,22 +626,15 @@ void IN_Init( void )
 	}
 #endif
 
-	for ( i = 0; i < MAX_KEYS; i++ ) {
-		s_key_held[i] = qfalse;
+	memset( s_pads, 0, sizeof( s_pads ) );
+	for ( i = 0; i < GC_MAX_PADS; i++ ) {
+		s_pads[i].chan = -1;
 	}
-
-	s_active_chan = -1;
-	s_unplug_scans = 0;
-	s_mode = GC_MODE_GAME;
-	s_mode_valid = qfalse;
-	s_suppress = 0;
-	memset( s_old_axis, 0, sizeof( s_old_axis ) );
+	memset( s_connected, 0, sizeof( s_connected ) );
+	memset( s_unplug_scans, 0, sizeof( s_unplug_scans ) );
 	s_accum_x = s_accum_y = s_accum_cx = s_accum_cy = 0.0f;
 	s_raw = qfalse;
 	s_raw_used = qtrue;
-	s_combo_hold = qfalse;
-	s_latch_a = s_latch_y = s_latch_start = qfalse;
-	s_prev_a = s_prev_y = s_prev_start = qfalse;
 
 	for ( i = 0; i < (int)( sizeof( default_binds ) / sizeof( default_binds[0] ) ); i++ ) {
 		char *bind = Key_GetBinding( default_binds[i].key );
@@ -650,71 +657,96 @@ void IN_Init( void )
 	Com_Printf( "GC pad: input ready\n" );
 }
 
-void IN_Frame( void )
+/* Gives each connected channel a pad number. */
+static void GC_AssignPads( u32 scan )
 {
-	u32 scan;
-	u32 raw;
-	int chan;
-	gc_mode_t mode;
+	int target[GC_MAX_PADS];
+	int chan, i, count = 0;
+	qboolean keep = qtrue;
 
-	scan = PAD_ScanPads();
-
-	if ( s_active_chan >= 0 ) {
-		if ( scan & ( 1u << s_active_chan ) ) {
-			s_unplug_scans = 0;
-		} else {
+	for ( chan = 0; chan < PAD_CHANMAX; chan++ ) {
+		if ( scan & ( 1u << chan ) ) {
+			s_connected[chan] = qtrue;
+			s_unplug_scans[chan] = 0;
+		} else if ( s_connected[chan] && ++s_unplug_scans[chan] >= GC_UNPLUG_SCANS ) {
 			/* Debounce the scan bit so a single read error does not drop the pad. */
-			if ( ++s_unplug_scans < GC_UNPLUG_SCANS ) {
-				return;
-			}
-			Com_Printf( "GC pad: port %d unplugged\n", s_active_chan + 1 );
-			ReleaseAll();
-			s_active_chan = -1;
-#ifdef GC_CLASSIC
-			Cvar_Set( "in_numGamepads", "0" );
-#endif
-			s_unplug_scans = 0;
+			s_connected[chan] = qfalse;
 		}
 	}
 
-	if ( s_active_chan < 0 ) {
-		for ( chan = 0; chan < PAD_CHANMAX; chan++ ) {
-			if ( scan & ( 1u << chan ) ) {
+#ifdef USE_SPLITSCREEN
+	/* The pads follow the port order, but in a split screen game each player keeps the same pad. */
+	keep = Cvar_VariableIntegerValue( "cl_localClients" ) > 1 ? qtrue : qfalse;
+#endif
+	for ( i = 0; i < GC_MAX_PADS; i++ ) {
+		target[i] = keep && s_pads[i].chan >= 0 && s_connected[s_pads[i].chan] ? s_pads[i].chan : -1;
+	}
+	for ( chan = 0; chan < PAD_CHANMAX; chan++ ) {
+		int slot = -1;
+
+		for ( i = GC_MAX_PADS - 1; i >= 0; i-- ) {
+			if ( target[i] == chan ) {
 				break;
 			}
+			if ( target[i] < 0 ) {
+				slot = i;
+			}
 		}
-		if ( chan == PAD_CHANMAX ) {
-			return;
+		if ( s_connected[chan] && i < 0 && slot >= 0 ) {
+			target[slot] = chan;
 		}
-		s_active_chan = chan;
-		s_unplug_scans = 0;
-		Com_Printf( "GC pad: port %d active\n", chan + 1 );
+	}
+
+	for ( i = 0; i < GC_MAX_PADS; i++ ) {
+		if ( target[i] >= 0 ) {
+			count = i + 1;
+		}
+		if ( target[i] == s_pads[i].chan ) {
+			continue;
+		}
+		s_pad = &s_pads[i];
+		if ( s_pad->chan >= 0 ) {
+			Com_Printf( "GC pad: port %d unplugged\n", s_pad->chan + 1 );
+			ReleaseAll();
+		}
+		s_pad->chan = target[i];
+		s_pad->mode_valid = qfalse;
+		if ( s_pad->chan >= 0 ) {
+			Com_Printf( "GC pad: port %d active\n", s_pad->chan + 1 );
+		}
+	}
 #ifdef GC_CLASSIC
-		Cvar_Set( "in_numGamepads", "1" );
+	if ( Cvar_VariableIntegerValue( "in_numGamepads" ) != count ) {
+		Cvar_Set( "in_numGamepads", va( "%d", count ) );
+	}
+#else
+	(void)count;
 #endif
-	}
+}
 
-	raw = GC_ReadMask( s_active_chan );
-	mode = GC_CurrentMode();
+static void GC_PadFrame( void )
+{
+	u32 raw = GC_ReadMask( s_pad->chan );
+	gc_mode_t mode = GC_CurrentMode();
 
-	if ( !s_mode_valid || mode != s_mode ) {
+	if ( !s_pad->mode_valid || mode != s_pad->mode ) {
 		ReleaseAll();
-		s_mode = mode;
-		s_mode_valid = qtrue;
+		s_pad->mode = mode;
+		s_pad->mode_valid = qtrue;
 		/* Buttons held across the change stay quiet until released. */
-		s_suppress = raw;
+		s_pad->suppress = raw;
 	}
 
-	s_suppress &= raw;
+	s_pad->suppress &= raw;
 
 	if ( mode == GC_MODE_MENU ) {
-		GC_MenuFrame( s_active_chan, raw );
+		GC_MenuFrame( s_pad->chan, raw );
 	} else {
-		u32 eff = raw & ~s_suppress;
+		u32 eff = raw & ~s_pad->suppress;
 
 		switch ( mode ) {
 		case GC_MODE_GAME:
-			GC_GameFrame( s_active_chan, eff );
+			GC_GameFrame( s_pad->chan, eff );
 			break;
 		case GC_MODE_CONSOLE:
 			GC_ConsoleFrame( eff );
@@ -728,12 +760,31 @@ void IN_Frame( void )
 	}
 }
 
+void IN_Frame( void )
+{
+	u32 scan = PAD_ScanPads();
+	int i;
+
+	GC_AssignPads( scan );
+	for ( i = 0; i < GC_MAX_PADS; i++ ) {
+		s_pad = &s_pads[i];
+		if ( s_pad->chan >= 0 && ( scan & ( 1u << s_pad->chan ) ) ) {
+			GC_PadFrame();
+		}
+	}
+}
+
 void IN_Shutdown( void )
 {
-	if ( s_active_chan != -1 ) {
-		ReleaseAll();
+	int i;
+
+	for ( i = 0; i < GC_MAX_PADS; i++ ) {
+		s_pad = &s_pads[i];
+		if ( s_pad->chan >= 0 ) {
+			ReleaseAll();
+		}
+		s_pad->chan = -1;
 	}
-	s_active_chan = -1;
 }
 
 void IN_Restart( void )

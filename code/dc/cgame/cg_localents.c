@@ -1,6 +1,11 @@
 #include "cg_local.h"
 
+#ifdef GC_CLASSIC
+static localEntity_t firstLocalEntities[MAX_LOCAL_ENTITIES];
+static localEntity_t *viewLocalEntities[MAX_VIEWS];
+#else
 static localEntity_t viewLocalEntities[MAX_VIEWS][MAX_LOCAL_ENTITIES];
+#endif
 static localEntity_t viewActive[MAX_VIEWS];
 static localEntity_t *viewFree[MAX_VIEWS];
 #define cg_localEntities viewLocalEntities[dc_view]
@@ -11,7 +16,12 @@ void CG_InitLocalEntities(void)
 {
     int i;
 
-    memset(cg_localEntities, 0, sizeof(cg_localEntities));
+#ifdef GC_CLASSIC
+    if (!cg_localEntities) {
+        cg_localEntities = dc_view ? Hunk_Alloc(sizeof(firstLocalEntities), h_low) : firstLocalEntities;
+    }
+#endif
+    memset(cg_localEntities, 0, MAX_LOCAL_ENTITIES * sizeof(localEntity_t));
     cg_activeLocalEntities.next = &cg_activeLocalEntities;
     cg_activeLocalEntities.prev = &cg_activeLocalEntities;
     cg_freeLocalEntities = cg_localEntities;

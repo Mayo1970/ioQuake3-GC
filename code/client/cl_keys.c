@@ -1235,6 +1235,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		return;
 	if( !keys[key].binding || !keys[key].binding[0] )
 		return;
+#ifdef USE_SPLITSCREEN
+	if( cl_deviceIdle )
+		return;
+#endif
 	Q_strncpyz( buf, keys[key].binding, sizeof( buf ) );
 
 	// run all bind commands if console, ui, etc aren't reading keys
@@ -1259,6 +1263,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 				char cmd[1024];
 				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %d\n",
 					( down ) ? '+' : '-', p + 1, key, time );
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( cmd );
 			}
 		}
@@ -1266,6 +1274,10 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 		{
 			// normal commands only execute on key press
 			if ( allCommands || CL_BindUICommand( p ) ) {
+#ifdef USE_SPLITSCREEN
+				if ( cl_numLocals > 1 )
+					Cbuf_AddText( va( "local %d ", CL_LocalSlot() ) );
+#endif
 				Cbuf_AddText( p );
 				Cbuf_AddText( "\n" );
 			}
@@ -1305,6 +1317,17 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
+#ifdef USE_SPLITSCREEN
+	// as on the Dreamcast, START opens the menu of its player
+	if ( ( key == K_PAD0_START || ( key >= K_PAD1_A && key <= K_PAD3_LAST
+			&& ( key - K_PAD1_A ) % PAD_NUM_KEYS == K_PAD0_START - K_PAD0_A ) )
+		&& ( !keys[key].binding || !keys[key].binding[0] ) && !cl_deviceIdle
+		&& clc.state == CA_ACTIVE && !clc.demoplaying && Key_GetCatcher( ) == 0 ) {
+		cl_menuLocal = cl_local;
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
+		return;
+	}
+#endif
 
 	// keys can still be used for bound actions
 	if ( ( key < 128 || key == K_MOUSE1 ) &&
@@ -1333,8 +1356,9 @@ void CL_KeyDownEvent( int key, unsigned time )
 
 		if ( !( Key_GetCatcher( ) & KEYCATCH_UI ) ) {
 			if ( clc.state == CA_ACTIVE && !clc.demoplaying ) {
-#ifdef GC_CLASSIC
-				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, 0 );
+#ifdef USE_SPLITSCREEN
+				cl_menuLocal = cl_local;
+				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, CL_LocalSlot() );
 #else
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
 #endif
@@ -1351,14 +1375,6 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
-#ifdef GC_CLASSIC
-	// as on the Dreamcast, START opens the menu
-	if ( key == K_PAD0_START && ( !keys[key].binding || !keys[key].binding[0] )
-		&& clc.state == CA_ACTIVE && !clc.demoplaying && Key_GetCatcher( ) == 0 ) {
-		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME, 0 );
-		return;
-	}
-#endif
 
 	// distribute the key down event to the apropriate handler
 	if ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) {
@@ -1427,10 +1443,20 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
+#ifdef USE_SPLITSCREEN
+	int			local = cl_local;
+	qboolean	idle = cl_deviceIdle;
+
+	CL_SetDevice( CL_KeyDevice( key ) );
+#endif
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else
 		CL_KeyUpEvent( key, time );
+#ifdef USE_SPLITSCREEN
+	cl_deviceIdle = idle;
+	CL_SetLocal( local );
+#endif
 }
 
 /*

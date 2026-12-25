@@ -33,7 +33,8 @@ console with 24 MB of main memory.
 | Open Arena build | Not done |
 | Classic build (Dreamcast version): menus, single player with bots | Works in Dolphin, not tested on hardware |
 | Classic build: online play on Dreamcast servers (protocol 43, server list from Dreamcast-Talk) | Works in Dolphin, not tested on hardware |
-| Classic build: music, movies, split screen | Not done |
+| Classic build: split screen for up to four players on one console | Works in Dolphin with two and four players, not tested on hardware |
+| Classic build: music, movies | Not done |
 
 ## Building
 

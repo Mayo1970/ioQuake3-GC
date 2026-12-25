@@ -482,7 +482,13 @@ void CG_Init(void)
     const char *s;
 
     memset(&cgs, 0, sizeof(cgs));
+#ifdef GC_CLASSIC
+    for (dc_view = 0; dc_view < dc_cl.numLocalClients; dc_view++) {
+        memset(cg_entities, 0, MAX_GENTITIES * sizeof(centity_t));
+    }
+#else
     memset(dc_viewEntities, 0, sizeof(dc_viewEntities));
+#endif
     dc_view = 0;
     g_client = NULL;
     memset(cg_weapons, 0, sizeof(cg_weapons));
@@ -519,7 +525,7 @@ void CG_Init(void)
     CG_RegisterMedia();
     CG_RegisterClients();
 
-    for (dc_view = 0; dc_view < MAX_VIEWS; dc_view++) {
+    for (dc_view = 0; dc_view < DC_NUM_VIEWS; dc_view++) {
         CG_InitLocalEntities();
     }
     dc_view = 0;

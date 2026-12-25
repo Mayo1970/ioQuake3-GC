@@ -401,8 +401,23 @@ void fn_8c0aed98(int x, int y, int w, int h, float s0, float t0, float s1, float
     fn_8c07c7ec(x1, y1, x2 - x1 + 1, y2 - y1 + 1, s0, t0, s1, t1, color, shader);
 }
 
+// Style 256: each character is a 16-bit value with the colour in the high byte.
+static char NextChar(const char **text, int style, int *col)
+{
+    short wide;
+
+    if (!(style & 256)) {
+        return *(*text)++;
+    }
+    memcpy(&wide, *text, sizeof(wide));
+    *text += sizeof(wide);
+    *col = (wide >> 8) & 255;
+    return wide & 255;
+}
+
 void fn_8c0aef24(int x, int y, font_t *font, unsigned int color, int style, const char *text)
 {
+    int col = 0;
     int code;
     int blink;
     unsigned int base;
@@ -460,7 +475,7 @@ void fn_8c0aef24(int x, int y, font_t *font, unsigned int color, int style, cons
     fx = x;
     codes = style & 0x300;
     for (;;) {
-        c = *text++;
+        c = NextChar(&text, style, &col);
         if (!c) {
             break;
         }
@@ -509,7 +524,7 @@ void fn_8c0aef24(int x, int y, font_t *font, unsigned int color, int style, cons
         }
         cw = tw * font->scaleX;
         if (style & 256) {
-            n = *text++;
+            n = col;
             if (!(style & 1024)) {
                 if ((signed char)n == -1) {
                     draw = base;
@@ -637,6 +652,7 @@ void fn_8c0af64c(int x, int y, int w, int h)
 
 int fn_8c0af67e(font_t *font, const char *text, int style)
 {
+    int col;
     float w;
     int codes;
     int idx;
@@ -645,13 +661,11 @@ int fn_8c0af67e(font_t *font, const char *text, int style)
     w = 0;
     codes = style & 512;
     for (;;) {
-        c = *text++;
+        c = NextChar(&text, style, &col);
         if (!c) {
             break;
         }
-        if (style & 256) {
-            text++;
-        } else if (codes && c == '^' && *text) {
+        if (!(style & 256) && codes && c == '^' && *text) {
             c = *text++;
             if (c != '^') {
                 continue;
