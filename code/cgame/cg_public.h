@@ -233,6 +233,10 @@ typedef enum {
 //	void	(*CG_MouseEvent)( int dx, int dy );
 	CG_EVENT_HANDLING
 //	void (*CG_EventHandling)(int type);
+#ifdef GC_CLASSIC
+	, CG_SPLIT_CLIENT
+//	void (*CG_SplitClient)( int view, int slot, int clientNum, int serverMessageNum, int serverCommandSequence );
+#endif
 } cgameExport_t;
 
 //----------------------------------------------

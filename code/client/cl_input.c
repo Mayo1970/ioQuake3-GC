@@ -604,12 +604,14 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 	float pitch   = j_pitch->value   * cl.joystickAxis[j_pitch_axis->integer];
 	float up      = j_up->value      * cl.joystickAxis[j_up_axis->integer];
 
+#ifndef GC_CLASSIC	/* the Classic menus put the stick speed in j_yaw and j_pitch */
 	{
 		float s = cl_sensitivity->value;
 		float inv = (m_pitch->value >= 0.0f) ? 1.0f : -1.0f;
 		yaw   *= s;
 		pitch *= s * inv;
 	}
+#endif
 
 	if ( !(in_speed.active ^ cl_run->integer) ) {
 		cmd->buttons |= BUTTON_WALKING;
@@ -999,6 +1001,12 @@ void CL_WritePacket( void ) {
 	MSG_Init( &buf, data, sizeof(data) );
 
 	MSG_Bitstream( &buf );
+#ifdef USE_PROTOCOL_43
+	if ( clc.compat ) {
+		MSG_InitOOB( &buf, data, sizeof(data) );
+		buf.compat = qtrue;
+	}
+#endif
 	// write the current serverId so the server
 	// can tell if this is from the current gameState
 	MSG_WriteLong( &buf, cl.serverId );
@@ -1111,6 +1119,11 @@ void CL_WritePacket( void ) {
 		for ( i = 0 ; i < count ; i++ ) {
 			j = (cl.cmdNumber - count + i + 1) & CMD_MASK;
 			cmd = &cl.cmds[j];
+#ifdef USE_PROTOCOL_43
+			if ( buf.compat )
+				MSG43_WriteDeltaUsercmd( &buf, oldcmd, cmd );
+			else
+#endif
 			MSG_WriteDeltaUsercmdKey (&buf, key, oldcmd, cmd);
 			oldcmd = cmd;
 		}

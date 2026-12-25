@@ -38,7 +38,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //  #define LEGACY_PROTOCOL	// You probably don't need this for your standalone game
 #else
   #define PRODUCT_NAME			"ioq3"
+  #ifndef BASEGAME
   #define BASEGAME			"baseq3"
+  #endif
   #define CLIENT_WINDOW_TITLE     	"ioquake3"
   #define CLIENT_WINDOW_MIN_TITLE 	"ioq3"
   #define HOMEPATH_NAME_UNIX		".q3a"
@@ -101,6 +103,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define UNUSED_VAR __attribute__((unused))
 #else
 #define UNUSED_VAR
+#endif
+
+#ifdef GC_CLASSIC
+#define Q_NO_RETURN __attribute__((noreturn))
+#define Q_PRINTF_FUNC(fmt, va) __attribute__((format(printf, fmt, va)))
 #endif
 
 #if (defined _MSC_VER)

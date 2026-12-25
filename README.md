@@ -31,6 +31,9 @@ console with 24 MB of main memory.
 | Network (Broadband Adapter, ENC28J60 on SP1) | Works on hardware |
 | On-screen text input | Not done |
 | Open Arena build | Not done |
+| Classic build (Dreamcast version): menus, single player with bots | Works in Dolphin, not tested on hardware |
+| Classic build: online play on Dreamcast servers (protocol 43, server list from Dreamcast-Talk) | Works in Dolphin, not tested on hardware |
+| Classic build: music, movies, split screen | Not done |
 
 ## Building
 
@@ -50,6 +53,9 @@ toolchain on the host.
    bash tools/docker-make.sh                        # Git Bash
    powershell -File tools/docker-make.ps1           # PowerShell
    ```
+
+For the Classic build (the Dreamcast version of Quake III Arena), add
+`FLAVOR=classic`. The output is `build_classic/ioquake3_gc_classic.dol`.
 
 The output is `build/ioquake3_gc.dol`. The wrapper passes its arguments to
 `make`.
@@ -279,6 +285,9 @@ hardware before it ships.
   (Matthew Deaves): the PowerPC ioquake3 baseline.
 - [ioQuake3-wii](https://github.com/Mayo1970/ioQuake3-wii): GX backend,
   pad input, audio, socket shim and aim assist reference.
+- [Lilium Arena Classic](https://github.com/clover-moe/lilium-arena-classic):
+  network protocol 43 of the Classic build, ported through
+  [ioq3-dc](https://github.com/Mayo1970/ioq3-dc).
 - [Quake3e](https://github.com/ec-/Quake3e): zone allocator.
 - [q3ce](https://code.google.com/archive/p/q3ce/): small-memory ideas.
 - [devkitPro](https://devkitpro.org/): devkitPPC, libogc, libfat. The

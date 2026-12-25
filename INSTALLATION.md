@@ -14,6 +14,7 @@ SD card.
 |---|---|---|
 | **ioQuake3** | Quake III Arena | Single player with bots, LAN/online multiplayer through the Broadband Adapter |
 | **Open Arena** | Free/open Q3A-compatible game | Uses free OA game data — no retail purchase needed. Planned after Quake III Arena is done. |
+| **Classic** | The Dreamcast version of Quake III Arena | In work: the menus, single player with bots and online play on Dreamcast servers are done. Uses data made from your own Dreamcast disc. |
 
 ## Release package
 
@@ -81,6 +82,19 @@ Copy Open Arena's paks — no `baseq3` needed:
 
 ```
 <dev>:/quake3/baseoa/pak0.pk3 …
+```
+
+## Classic (Dreamcast version)
+
+File: `ioquake3_gc_classic.dol`
+
+Make `pak0.pk3` from a GDI image of your own US Dreamcast disc (`MK-51061`).
+Use the [online converter](https://mayo1970.github.io/ioq3-dc/), or
+`code/dc/tools/dc_extract.py` from [ioq3-dc](https://github.com/Mayo1970/ioq3-dc).
+The game uses this one file, about 600 MB:
+
+```
+<dev>:/quake3/dcq3/pak0.pk3
 ```
 
 ---
